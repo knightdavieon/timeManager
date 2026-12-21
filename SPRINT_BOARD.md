@@ -1,23 +1,25 @@
 # Sprint board
-Current batch: B1, B2, F1, F2
+Current batch: 2 (not started)
 
-## To do
-- [ ] B1 (backend) Scaffold api/: Express + TypeScript, Prisma + SQLite, schema (users with an active flag, shifts, time_entries), GET /api/health, test setup, seed one owner account
-- [ ] B2 (backend) Auth: POST /api/auth/login, GET /api/me, owner/staff role middleware, owner-only POST and GET /api/staff
-- [ ] F1 (frontend) Scaffold web/: Vite + React + TypeScript, routing, API client following API_CONTRACT.md, mock-data mode
-- [ ] F2 (frontend) Login page and role-based routing (owner dashboard vs staff home)
-
-## Next batch
+## To do (batch 2)
 - [ ] B3 (backend) Kiosk: devices table, pairing code and pair endpoints, staff PIN endpoint, kiosk staff list (active only), punch with lockout, who-is-in
+- [ ] B6 (backend) Refuse to start the server (outside tests) if JWT_SECRET is missing, shorter than 32 characters, or still the example placeholder
+- [ ] F3 (frontend) /kiosk page: pairing screen, staff name picker, PIN pad, punch result, who-is-in list
+
+## To do (batch 3)
 - [ ] B4 (backend) Shifts CRUD, GET /api/timesheet, GET /api/me/clock-status and /api/me/entries
 - [ ] B5 (backend) Staff management: PUT /api/staff/:id (deactivate), owner password reset, change own password, inactive checks on login, token and punch
-- [ ] F3 (frontend) /kiosk page: pairing screen, staff name picker, PIN pad, punch result, who-is-in list
 - [ ] F4 (frontend) Owner screens: shift calendar, timesheet table, devices (pairing code, revoke), staff list (add, set PIN, deactivate, reset password)
 - [ ] F5 (frontend) Staff screens: my shifts, my hours (read-only), change my password
 
 ## In progress
 ## Review
+
 ## Done
+- [x] B1 (backend) Scaffold api/, Prisma + SQLite schema, health endpoint, tests, owner seed
+- [x] B2 (backend) Login, GET /api/me, role middleware, owner-only staff endpoints
+- [x] F1 (frontend) Scaffold web/, routing, API client with mock mode
+- [x] F2 (frontend) Login page and role-based routing
 
 ## Later (not in v1)
 - [ ] Owner manual correction of missed or wrong punches
