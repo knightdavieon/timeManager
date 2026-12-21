@@ -1,0 +1,4 @@
+tmBackend/
+tmFrontend/
+node_modules/
+.env
