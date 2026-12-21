@@ -1,0 +1,29 @@
+import request from 'supertest';
+import { createApp } from '../src/app';
+import { prisma } from '../src/db';
+import { hashPassword } from '../src/auth';
+
+export const app = createApp();
+
+export async function resetDb() {
+  await prisma.timeEntry.deleteMany();
+  await prisma.shift.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+export async function createUser(opts: { email: string; role: 'owner' | 'staff'; password?: string; active?: boolean }) {
+  return prisma.user.create({
+    data: {
+      name: opts.email.split('@')[0],
+      email: opts.email,
+      role: opts.role,
+      active: opts.active ?? true,
+      passwordHash: await hashPassword(opts.password ?? 'password123'),
+    },
+  });
+}
+
+export async function loginToken(email: string, password = 'password123') {
+  const res = await request(app).post('/api/auth/login').send({ email, password });
+  return res.body.token as string;
+}

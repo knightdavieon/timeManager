@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         String      @default("staff") // "owner" | "staff"
+  active       Boolean     @default(true)
+  pinHash      String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  shifts       Shift[]
+  timeEntries  TimeEntry[]
+
+  @@map("users")
+}
+
+model Shift {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     User     @relation(fields: [staffId], references: [id])
+  start     DateTime
+  end       DateTime
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([staffId, start])
+  @@map("shifts")
+}
+
+model TimeEntry {
+  id       String    @id @default(cuid())
+  userId   String
+  user     User      @relation(fields: [userId], references: [id])
+  clockIn  DateTime
+  clockOut DateTime?
+  deviceId String? // relation to devices table added in B3
+
+  @@index([userId, clockIn])
+  @@map("time_entries")
+}
