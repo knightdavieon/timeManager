@@ -1,0 +1,38 @@
+# web (timeManager frontend)
+
+React + Vite + TypeScript.
+
+## Run
+
+```bash
+cd web
+npm install
+cp .env.example .env   # optional, defaults to mock mode
+npm run dev            # http://localhost:5173
+```
+
+## Commands
+
+| Command             | What it does                    |
+| ------------------- | ------------------------------- |
+| `npm run dev`       | Dev server with hot reload      |
+| `npm test`          | Run tests once (Vitest)         |
+| `npm run typecheck` | TypeScript check                |
+| `npm run build`     | Type check and production build |
+
+## API mode
+
+- `VITE_API_MODE=mock` (default): an in-browser fake backend (`src/api/mock.ts`). No server needed.
+  Demo logins are shown on the login page:
+  - Owner: `owner@cafe.test` / `owner1234`
+  - Staff: `staff@cafe.test` / `staff1234`
+  - Disabled: `inactive@cafe.test` / `inactive1234`
+- `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
+  (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
+
+## Layout
+
+- `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
+- `src/auth/` — session (token in localStorage), `RequireRole` route guard
+- `src/pages/` — login, owner dashboard (`/owner`), staff home (`/staff`)
+- `src/time.ts` — display helpers; times are UTC in data, shown in Asia/Manila

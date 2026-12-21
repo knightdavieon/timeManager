@@ -1,0 +1,93 @@
+import type { Transport } from './transport';
+import type {
+  ClockStatus,
+  Device,
+  KioskStaff,
+  LoginResponse,
+  PairingCode,
+  PunchResult,
+  Shift,
+  TimeEntry,
+  TimesheetRow,
+  User,
+  WhoIsIn,
+} from './types';
+
+type Query = Record<string, string | undefined>;
+
+function qs(query: Query): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== '') params.set(k, v);
+  }
+  const s = params.toString();
+  return s ? `?${s}` : '';
+}
+
+export interface RangeQuery {
+  from?: string;
+  to?: string;
+}
+
+/**
+ * Typed client for every endpoint in API_CONTRACT.md.
+ * `getToken` supplies the current bearer token; `getDeviceToken` the kiosk device token.
+ */
+export function createApi(
+  transport: Transport,
+  getToken: () => string | null = () => null,
+  getDeviceToken: () => string | null = () => null,
+) {
+  const user = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
+    transport({ method, path, body, token: getToken() }) as Promise<T>;
+  const kiosk = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
+    transport({ method, path, body, deviceToken: getDeviceToken() }) as Promise<T>;
+
+  return {
+    // Auth
+    login: (email: string, password: string) =>
+      transport({ method: 'POST', path: '/auth/login', body: { email, password } }) as Promise<LoginResponse>,
+
+    // Own account
+    me: () => user<User>('GET', '/me'),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      user<void>('PUT', '/me/password', { currentPassword, newPassword }),
+    clockStatus: () => user<ClockStatus>('GET', '/me/clock-status'),
+    myEntries: (q: RangeQuery = {}) => user<TimeEntry[]>('GET', `/me/entries${qs({ ...q })}`),
+
+    // Staff (owner)
+    listStaff: () => user<User[]>('GET', '/staff'),
+    createStaff: (body: { name: string; email: string; password: string }) => user<User>('POST', '/staff', body),
+    updateStaff: (id: string, body: { name?: string; email?: string; active?: boolean }) =>
+      user<User>('PUT', `/staff/${encodeURIComponent(id)}`, body),
+    setStaffPin: (id: string, pin: string) => user<void>('PUT', `/staff/${encodeURIComponent(id)}/pin`, { pin }),
+    resetStaffPassword: (id: string, newPassword: string) =>
+      user<void>('PUT', `/staff/${encodeURIComponent(id)}/password`, { newPassword }),
+
+    // Devices
+    createPairingCode: () => user<PairingCode>('POST', '/devices/pairing-code'),
+    listDevices: () => user<Device[]>('GET', '/devices'),
+    revokeDevice: (id: string) => user<void>('DELETE', `/devices/${encodeURIComponent(id)}`),
+    pairDevice: (code: string, name: string) =>
+      transport({ method: 'POST', path: '/devices/pair', body: { code, name } }) as Promise<{ deviceToken: string }>,
+
+    // Kiosk
+    kioskStaff: () => kiosk<KioskStaff[]>('GET', '/kiosk/staff'),
+    whoIsIn: () => kiosk<WhoIsIn[]>('GET', '/kiosk/who-is-in'),
+    punch: (staffId: string, pin: string) => kiosk<PunchResult>('POST', '/kiosk/punch', { staffId, pin }),
+
+    // Shifts
+    listShifts: (q: RangeQuery & { staffId?: string } = {}) => user<Shift[]>('GET', `/shifts${qs({ ...q })}`),
+    createShift: (body: { staffId: string; start: string; end: string; note?: string }) =>
+      user<Shift>('POST', '/shifts', body),
+    updateShift: (id: string, body: Partial<Omit<Shift, 'id'>>) =>
+      user<Shift>('PUT', `/shifts/${encodeURIComponent(id)}`, body),
+    deleteShift: (id: string) => user<void>('DELETE', `/shifts/${encodeURIComponent(id)}`),
+
+    // Timesheet (owner)
+    timesheet: (q: RangeQuery & { staffId?: string } = {}) =>
+      user<TimesheetRow[]>('GET', `/timesheet${qs({ ...q })}`),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
