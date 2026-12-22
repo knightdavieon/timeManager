@@ -30,22 +30,29 @@ describe('login and role routing', () => {
   it('owner lands on the owner dashboard', async () => {
     renderAt('/');
     await logIn(MOCK_CREDENTIALS.owner.email, MOCK_CREDENTIALS.owner.password);
-    expect(await screen.findByRole('heading', { name: 'Owner dashboard' })).toBeInTheDocument();
-    expect(await screen.findByText('Bea Barista')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Timesheet' })).toBeInTheDocument();
   });
 
   it('staff lands on staff home', async () => {
     renderAt('/login');
     await logIn(MOCK_CREDENTIALS.staff.email, MOCK_CREDENTIALS.staff.password);
-    expect(await screen.findByRole('heading', { name: 'Hi, Sam Staff' })).toBeInTheDocument();
-    expect(screen.queryByText('Owner dashboard')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
-  it('staff cannot open the owner dashboard', async () => {
+  it.each(['shifts', 'timesheet', 'staff', 'devices'])('staff cannot open /owner/%s', async (page) => {
     tokenStore.set('mock-token-u-staff');
-    renderAt('/owner');
-    expect(await screen.findByRole('heading', { name: 'Hi, Sam Staff' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Owner dashboard' })).not.toBeInTheDocument();
+    renderAt(`/owner/${page}`);
+    expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Shifts' })).not.toBeInTheDocument();
+  });
+
+  it.each(['shifts', 'hours', 'password'])('owners are sent away from /staff/%s', async (page) => {
+    tokenStore.set('mock-token-u-owner');
+    renderAt(`/staff/${page}`);
+    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'My hours' })).not.toBeInTheDocument();
   });
 
   it('shows an error for wrong credentials and stays on login', async () => {
@@ -64,7 +71,7 @@ describe('login and role routing', () => {
   it('restores a saved session and logs out', async () => {
     tokenStore.set('mock-token-u-owner');
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: 'Owner dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Log out' }));
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument();
     expect(tokenStore.get()).toBeNull();

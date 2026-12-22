@@ -27,6 +27,7 @@ npm run dev            # http://localhost:5173
   - Owner: `owner@cafe.test` / `owner1234`
   - Staff: `staff@cafe.test` / `staff1234`
   - Disabled: `inactive@cafe.test` / `inactive1234`
+  - Staff who is currently clocked in: `bea@cafe.test` / `bea12345`
   - Kiosk (`/kiosk`): pairing code `123456`, PINs `1234` (Sam Staff) and `5678` (Bea Barista).
     Punches live in memory and reset on reload; the pairing is remembered.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
@@ -36,7 +37,9 @@ npm run dev            # http://localhost:5173
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/` — login, owner dashboard (`/owner`), staff home (`/staff`)
+- `src/pages/owner/` — `/owner/shifts`, `/owner/timesheet`, `/owner/staff`, `/owner/devices`
+- `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
+- `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)
 - `src/kiosk/` — shared tablet page (`/kiosk`): pairing, name picker, PIN pad, who-is-in. Uses only the device token
   (localStorage), never a staff/owner login
 - `src/time.ts` — display helpers; times are UTC in data, shown in Asia/Manila

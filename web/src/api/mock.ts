@@ -1,5 +1,6 @@
 import { ApiError, type ApiRequest, type Transport } from './transport';
-import type { PunchResult, User } from './types';
+import { addDays, manilaDay, manilaToUtc, weekStart } from '../time';
+import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
 
 /**
  * In-browser fake backend that follows API_CONTRACT.md for the endpoints
@@ -9,6 +10,7 @@ import type { PunchResult, User } from './types';
 
 interface MockUser extends User {
   password: string;
+  pin?: string;
 }
 
 export const MOCK_CREDENTIALS = {
@@ -31,10 +33,51 @@ const PIN_FAILURE_WINDOW_MS = 5 * 60_000;
 function seedUsers(): MockUser[] {
   return [
     { id: 'u-owner', name: 'Olivia Owner', role: 'owner', active: true, ...MOCK_CREDENTIALS.owner },
-    { id: 'u-staff', name: 'Sam Staff', role: 'staff', active: true, ...MOCK_CREDENTIALS.staff },
-    { id: 'u-staff2', name: 'Bea Barista', role: 'staff', active: true, email: 'bea@cafe.test', password: 'bea12345' },
+    { id: 'u-staff', name: 'Sam Staff', role: 'staff', active: true, pin: MOCK_KIOSK.pins['u-staff'], ...MOCK_CREDENTIALS.staff },
+    {
+      id: 'u-staff2',
+      name: 'Bea Barista',
+      role: 'staff',
+      active: true,
+      pin: MOCK_KIOSK.pins['u-staff2'],
+      email: 'bea@cafe.test',
+      password: 'bea12345',
+    },
     { id: 'u-inactive', name: 'Ian Inactive', role: 'staff', active: false, ...MOCK_CREDENTIALS.inactive },
   ];
+}
+
+const DEVICE_ID = 'd-counter';
+
+/** Demo shifts and entries for the current Manila week. Bea is still clocked in. */
+function seedActivity(): { shifts: Shift[]; entries: TimeEntry[] } {
+  const today = manilaDay(new Date());
+  const monday = weekStart(today);
+  const at = (day: string, time: string) => manilaToUtc(day, time);
+  const shifts: Shift[] = [0, 1, 2, 3, 4].flatMap((n) => {
+    const day = addDays(monday, n);
+    return [
+      { id: `s-sam-${n}`, staffId: 'u-staff', start: at(day, '08:00'), end: at(day, '16:00'), note: n ? null : 'Opening' },
+      { id: `s-bea-${n}`, staffId: 'u-staff2', start: at(day, '16:00'), end: at(addDays(day, 1), '00:30'), note: null },
+    ];
+  });
+  const entry = (id: string, userId: string, clockIn: string, clockOut: string | null): TimeEntry => ({
+    id,
+    userId,
+    clockIn,
+    clockOut,
+    deviceId: DEVICE_ID,
+  });
+  const entries = [1, 2].map((n) => {
+    const day = addDays(today, -n);
+    return entry(`e-sam-${n}`, 'u-staff', at(day, '07:58'), at(day, '16:05'));
+  });
+  entries.push(entry('e-bea-open', 'u-staff2', new Date(Date.now() - 2 * 3_600_000).toISOString(), null));
+  return { shifts, entries };
+}
+
+function minutesOf(e: TimeEntry): number {
+  return e.clockOut ? Math.floor((Date.parse(e.clockOut) - Date.parse(e.clockIn)) / 60_000) : 0;
 }
 
 const TOKEN_PREFIX = 'mock-token-';
@@ -46,15 +89,30 @@ function publicUser(u: MockUser): User {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function createMockTransport(options: { delayMs?: number } = {}): Transport {
+export function createMockTransport(options: { delayMs?: number; seedActivity?: boolean } = {}): Transport {
   const delayMs = options.delayMs ?? 250;
   const users = seedUsers();
-  /** staffId -> clock-in time */
-  const clockedIn = new Map<string, string>();
+  const seeded = options.seedActivity === false ? { shifts: [], entries: [] } : seedActivity();
+  let shifts: Shift[] = seeded.shifts;
+  const entries: TimeEntry[] = seeded.entries;
+  const devices: Device[] = [
+    {
+      id: DEVICE_ID,
+      name: 'Counter tablet',
+      createdAt: '2026-12-01T01:00:00.000Z',
+      lastSeenAt: new Date().toISOString(),
+      revoked: false,
+    },
+  ];
+  let nextId = 1;
+  const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
   let pinFailures: number[] = [];
 
   function requireDevice(req: ApiRequest): void {
-    if (req.deviceToken === MOCK_KIOSK.revokedDeviceToken) {
+    if (
+      req.deviceToken === MOCK_KIOSK.revokedDeviceToken ||
+      (req.deviceToken === MOCK_KIOSK.deviceToken && devices[0].revoked)
+    ) {
       throw new ApiError(401, 'DEVICE_REVOKED', 'This device has been revoked.');
     }
     if (req.deviceToken !== MOCK_KIOSK.deviceToken) {
@@ -71,15 +129,15 @@ export function createMockTransport(options: { delayMs?: number } = {}): Transpo
     }
     const u = users.find((x) => x.id === staffId);
     if (u && !u.active) throw new ApiError(403, 'STAFF_INACTIVE', 'This staff member is inactive.');
-    if (!u || !pin || MOCK_KIOSK.pins[u.id] !== pin) {
+    if (!u || !pin || u.pin !== pin) {
       pinFailures.push(now);
       throw new ApiError(401, 'INVALID_PIN', 'Wrong PIN.');
     }
     const at = new Date(now).toISOString();
-    const action = clockedIn.has(u.id) ? 'out' : 'in';
-    if (action === 'in') clockedIn.set(u.id, at);
-    else clockedIn.delete(u.id);
-    return { staffName: u.name, action, at };
+    const open = openEntry(u.id);
+    if (open) open.clockOut = at;
+    else entries.push({ id: `e-${nextId++}`, userId: u.id, clockIn: at, clockOut: null, deviceId: DEVICE_ID });
+    return { staffName: u.name, action: open ? 'out' : 'in', at };
   }
 
   function authUser(req: ApiRequest): MockUser {
@@ -96,8 +154,79 @@ export function createMockTransport(options: { delayMs?: number } = {}): Transpo
     return u;
   }
 
+  const invalid = (message: string) => new ApiError(400, 'VALIDATION_ERROR', message);
+  const notFound = () => new ApiError(404, 'NOT_FOUND', 'Not found.');
+
+  function checkEmail(email: string, exceptId?: string): void {
+    if (users.some((u) => u.id !== exceptId && u.email.toLowerCase() === email.toLowerCase())) {
+      throw new ApiError(409, 'EMAIL_TAKEN', 'A user with this email already exists.');
+    }
+  }
+
+  function checkShift(s: Shift): Shift {
+    if (!users.some((u) => u.id === s.staffId && u.role === 'staff')) throw invalid('Unknown staff member.');
+    if (!(Date.parse(s.end) > Date.parse(s.start))) throw invalid('End must be after start.');
+    return s;
+  }
+
+  /** Routes with an :id. All of them are owner only. */
+  function handleItem(req: ApiRequest, resource: string, id: string, action?: string): unknown {
+    requireOwner(req);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const route = `${req.method} ${resource}${action ? `/${action}` : ''}`;
+
+    if (route === 'DELETE devices') {
+      const d = devices.find((x) => x.id === id);
+      if (!d) throw notFound();
+      d.revoked = true;
+      return undefined;
+    }
+    if (route === 'PUT shifts' || route === 'DELETE shifts') {
+      const existing = shifts.find((x) => x.id === id);
+      if (!existing) throw notFound();
+      if (req.method === 'DELETE') {
+        shifts = shifts.filter((x) => x !== existing);
+        return undefined;
+      }
+      const next = checkShift({ ...existing, ...(body as Partial<Shift>), id });
+      return Object.assign(existing, next, { note: next.note || null });
+    }
+
+    const u = users.find((x) => x.id === id);
+    if (!u) throw notFound();
+    if (route === 'PUT staff') {
+      const { name, email, active } = body as Partial<User>;
+      if (active === false && u.role === 'owner') throw invalid('You cannot deactivate yourself.');
+      if (email !== undefined) checkEmail(email, id);
+      if (name !== undefined) u.name = name;
+      if (email !== undefined) u.email = email;
+      if (active !== undefined) u.active = active;
+      return publicUser(u);
+    }
+    if (route === 'PUT staff/pin') {
+      if (!/^\d{4,6}$/.test(String(body.pin))) throw invalid('PIN must be 4 to 6 digits.');
+      u.pin = String(body.pin);
+      return undefined;
+    }
+    if (route === 'PUT staff/password') {
+      if (String(body.newPassword ?? '').length < 8) throw invalid('Password must be at least 8 characters.');
+      u.password = String(body.newPassword);
+      return undefined;
+    }
+    throw notFound();
+  }
+
   function handle(req: ApiRequest): unknown {
-    const path = req.path.split('?')[0];
+    const [path, search] = req.path.split('?');
+    const query = new URLSearchParams(search);
+    const inRange = (iso: string) => {
+      const t = Date.parse(iso);
+      const from = query.get('from');
+      const to = query.get('to');
+      return (!from || t >= Date.parse(from)) && (!to || t <= Date.parse(to));
+    };
+    const item = /^\/(staff|shifts|devices)\/([^/]+)(?:\/(pin|password))?$/.exec(path);
+    if (item && req.method !== 'POST') return handleItem(req, item[1], decodeURIComponent(item[2]), item[3]);
     const key = `${req.method} ${path}`;
 
     switch (key) {
@@ -118,11 +247,68 @@ export function createMockTransport(options: { delayMs?: number } = {}): Transpo
       case 'GET /staff':
         requireOwner(req);
         return users.map(publicUser);
+      case 'POST /staff': {
+        requireOwner(req);
+        const { name, email, password } = (req.body ?? {}) as Record<string, string | undefined>;
+        if (!name || !email || !password || password.length < 8) throw invalid('Name, email and password are required.');
+        checkEmail(email);
+        const created: MockUser = { id: `u-new-${nextId++}`, name, email, password, role: 'staff', active: true };
+        users.push(created);
+        return publicUser(created);
+      }
+      case 'PUT /me/password': {
+        const u = authUser(req);
+        const { currentPassword, newPassword } = (req.body ?? {}) as Record<string, string | undefined>;
+        if (currentPassword !== u.password) {
+          throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+        }
+        if (!newPassword || newPassword.length < 8) throw invalid('Password must be at least 8 characters.');
+        u.password = newPassword;
+        return undefined;
+      }
+      case 'GET /me/clock-status': {
+        const open = openEntry(authUser(req).id);
+        return { clockedIn: open !== undefined, since: open?.clockIn ?? null };
+      }
+      case 'GET /me/entries': {
+        const { id } = authUser(req);
+        return entries.filter((e) => e.userId === id && inRange(e.clockIn));
+      }
+      case 'GET /shifts': {
+        const u = authUser(req);
+        const staffId = u.role === 'owner' ? query.get('staffId') : u.id;
+        return shifts.filter((s) => (!staffId || s.staffId === staffId) && inRange(s.start));
+      }
+      case 'POST /shifts': {
+        requireOwner(req);
+        const body = req.body as Omit<Shift, 'id'>;
+        const shift = checkShift({ ...body, id: `s-new-${nextId++}`, note: body.note || null });
+        shifts.push(shift);
+        return shift;
+      }
+      case 'GET /timesheet': {
+        requireOwner(req);
+        const staffId = query.get('staffId');
+        return users
+          .filter((u) => u.role === 'staff' && (!staffId || u.id === staffId))
+          .map((u) => {
+            const own = entries.filter((e) => e.userId === u.id && inRange(e.clockIn));
+            // Open entries count as 0 until clock-out.
+            return { staffId: u.id, name: u.name, entries: own, totalMinutes: own.reduce((n, e) => n + minutesOf(e), 0) };
+          });
+      }
+      case 'GET /devices':
+        requireOwner(req);
+        return devices;
+      case 'POST /devices/pairing-code':
+        requireOwner(req);
+        return { code: MOCK_KIOSK.pairingCode, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() };
       case 'POST /devices/pair': {
         const { code, name } = (req.body ?? {}) as { code?: string; name?: string };
         if (!code || !name) throw new ApiError(400, 'VALIDATION_ERROR', 'Code and name are required.');
         // The contract names no error code for a bad pairing code; this one is mock-only.
         if (code !== MOCK_KIOSK.pairingCode) throw new ApiError(400, 'VALIDATION_ERROR', 'Pairing code not accepted.');
+        devices[0].revoked = false;
         return { deviceToken: MOCK_KIOSK.deviceToken };
       }
       case 'GET /kiosk/staff':
@@ -130,7 +316,11 @@ export function createMockTransport(options: { delayMs?: number } = {}): Transpo
         return users.filter((u) => u.role === 'staff' && u.active).map(({ id, name }) => ({ id, name }));
       case 'GET /kiosk/who-is-in':
         requireDevice(req);
-        return [...clockedIn].map(([id, since]) => ({ name: users.find((u) => u.id === id)!.name, since }));
+        return entries
+          .filter((e) => !e.clockOut)
+          .map((e) => ({ user: users.find((u) => u.id === e.userId)!, since: e.clockIn }))
+          .filter(({ user }) => user.active)
+          .map(({ user, since }) => ({ name: user.name, since }));
       case 'POST /kiosk/punch':
         requireDevice(req);
         return punch(req);
