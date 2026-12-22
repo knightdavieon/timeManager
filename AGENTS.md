@@ -6,7 +6,8 @@ adds only what is specific to timeManager.
 ## Source of truth (read first)
 - SPRINT_BOARD.md — what is done and what is next
 - briefs/ — one brief per worker per batch
-- API_CONTRACT.md and CLAUDE.md — never edit
+- API_CONTRACT.md — edit only as allowed in "Project-specific never-do"
+- CLAUDE.md — never edit
 
 ## Layout
 - ~/projects/timeManager — main repo, branch main
@@ -71,5 +72,9 @@ adds only what is specific to timeManager.
   owner's review down to one tap on "Create pull request".
 
 ## Project-specific never-do
-- Never edit API_CONTRACT.md or CLAUDE.md; propose changes in chat.
+- Never edit CLAUDE.md; propose changes in chat.
+- Only the chief may edit API_CONTRACT.md, and only after the owner explicitly approves that specific change. Workers must never edit it.
+  - Approval covers only the change described. A "go" to start a batch is not approval to edit the contract.
+  - Make the edit on a chief/<topic> branch and send a PR. The owner merges it.
+  - Never edit it while workers are running.
 - Treat any worker push to main as a red flag and report it at once.
