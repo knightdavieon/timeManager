@@ -8,6 +8,8 @@ const BCRYPT_ROUNDS = process.env.NODE_ENV === 'test' ? 4 : 10;
 export const hashPassword = (plain: string) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 export const verifyPassword = (plain: string, hash: string) => bcrypt.compare(plain, hash);
 
+export const passwordSchema = z.string().min(8, 'must be at least 8 characters');
+
 /** Contract PIN format. The message must not echo the value. */
 export const pinSchema = z.string().regex(/^[0-9]{4,6}$/, 'must be 4 to 6 digits');
 
