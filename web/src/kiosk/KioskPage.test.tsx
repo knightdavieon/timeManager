@@ -12,7 +12,7 @@ import { RESULT_MS } from './KioskHome';
 import { PIN_IDLE_MS } from './PinPad';
 
 function renderKiosk(override?: (req: ApiRequest) => unknown) {
-  const mock = createMockTransport({ delayMs: 0 });
+  const mock = createMockTransport({ delayMs: 0, seedActivity: false });
   const transport = vi.fn<Transport>(async (req) => (await override?.(req)) ?? mock(req));
   const view = render(
     <MemoryRouter initialEntries={['/kiosk']}>

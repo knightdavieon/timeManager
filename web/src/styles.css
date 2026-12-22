@@ -50,3 +50,30 @@ th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid #ee
 .who-list { list-style: none; margin: 0; padding: 0; }
 .who-list li { display: flex; flex-direction: column; padding: 0.5rem 0; border-bottom: 1px solid #eee8e0; }
 @media (max-width: 760px) { .kiosk { grid-template-columns: 1fr; } }
+
+select { font: inherit; width: 100%; padding: 0.5rem 0.6rem; border: 1px solid #c9c2b8; border-radius: 6px; margin-top: 0.25rem; background: #fff; }
+button.danger { border-color: #b42318; color: #b42318; }
+.topbar { flex-wrap: wrap; }
+.topbar nav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.topbar nav a { padding: 0.35rem 0.7rem; border-radius: 6px; color: inherit; text-decoration: none; }
+.topbar nav a.active { background: #ece6dd; font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.75rem 0; }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1rem; }
+.fields label { flex: 1 1 180px; max-width: 320px; }
+.confirm { border: 1px solid #b42318; border-radius: 6px; padding: 0.6rem 0.75rem; }
+.confirm p { margin: 0 0 0.5rem; }
+.confirm button + button { margin-left: 0.5rem; }
+.notice, .badge.open { background: #fff3d6; }
+.notice { padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 0; }
+.page main { max-width: 1200px; }
+.page .card { overflow-x: auto; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
+.day { background: #fff; border: 1px solid #e4ded6; border-radius: 8px; padding: 0.6rem; }
+.day.today { border: 2px solid #6b4226; }
+.day h2 { font-size: 0.95rem; margin-bottom: 0.5rem; }
+.day p { margin: 0 0 0.5rem; font-size: 0.85rem; }
+.shift { display: flex; flex-direction: column; width: 100%; text-align: left; font-size: 0.88rem; background: #fbf8f3; border: 1px solid #e4ded6; border-radius: 6px; padding: 0.45rem 0.55rem; margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+.pairing-code { font-size: 2.2rem; font-weight: 700; letter-spacing: 0.3rem; margin: 0; }
+.clock-state { font-size: 1.2rem; font-weight: 600; margin: 0; }
+.clock-state.in { color: #1a7f37; }
+@media (max-width: 900px) { .week { grid-template-columns: 1fr; } }

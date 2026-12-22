@@ -15,6 +15,15 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/** The token itself was refused, rather than something in the request. */
+export function isSessionError(err: ApiError): boolean {
+  return err.status === 401 && (err.code === 'UNAUTHORIZED' || err.code === 'ACCOUNT_DISABLED');
+}
+
+function endsSession(path: string, err: ApiError): boolean {
+  return path === '/me/password' ? isSessionError(err) : err.status === 401;
+}
+
 export function homePathFor(role: Role): string {
   return role === 'owner' ? '/owner' : '/staff';
 }
@@ -29,13 +38,14 @@ export function AuthProvider({ transport, children }: { transport: Transport; ch
     setStatus('anonymous');
   }, []);
 
-  // Any 401 from a logged-in request (expired token, ACCOUNT_DISABLED) ends the session.
+  // Any 401 from a logged-in request (expired token, ACCOUNT_DISABLED) ends the session,
+  // except a wrong current password while changing it.
   const api = useMemo(() => {
     const guarded: Transport = async (req) => {
       try {
         return await transport(req);
       } catch (err) {
-        if (req.token && err instanceof ApiError && err.status === 401) logout();
+        if (req.token && err instanceof ApiError && endsSession(req.path, err)) logout();
         throw err;
       }
     };
