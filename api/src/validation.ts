@@ -1,0 +1,15 @@
+import { z } from 'zod';
+
+/** ISO 8601 date-time with Z or an offset, parsed to a Date. */
+export const isoDateTime = z.iso
+  .datetime({ offset: true, error: 'must be an ISO 8601 date-time with Z or an offset' })
+  .transform((s) => new Date(s));
+
+export const rangeSchema = z
+  .object({ from: isoDateTime.optional(), to: isoDateTime.optional() })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ['to'], error: 'must not be before from' });
+
+export const staffRangeSchema = rangeSchema.safeExtend({ staffId: z.string().min(1).optional() });
+
+/** Prisma filter: from is inclusive, to is exclusive. */
+export const inRange = (q: { from?: Date; to?: Date }) => ({ gte: q.from, lt: q.to });

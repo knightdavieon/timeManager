@@ -4,6 +4,9 @@ import { authRouter } from './routes/auth';
 import { staffRouter } from './routes/staff';
 import { devicesRouter } from './routes/devices';
 import { kioskRouter } from './routes/kiosk';
+import { meRouter } from './routes/me';
+import { shiftsRouter } from './routes/shifts';
+import { timesheetRouter } from './routes/timesheet';
 import { errorHandler, notFound } from './errors';
 
 export function createApp() {
@@ -17,6 +20,9 @@ export function createApp() {
   api.use(staffRouter);
   api.use(devicesRouter);
   api.use(kioskRouter);
+  api.use(meRouter);
+  api.use(shiftsRouter);
+  api.use(timesheetRouter);
   app.use('/api', api);
 
   app.use(notFound);
