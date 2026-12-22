@@ -1,10 +1,5 @@
 # Sprint board
-Current batch: 2 (not started)
-
-## To do (batch 2)
-- [ ] B3 (backend) Kiosk: devices table, pairing code and pair endpoints, staff PIN endpoint, kiosk staff list (active only), punch with lockout, who-is-in
-- [ ] B6 (backend) Refuse to start the server (outside tests) if JWT_SECRET is missing, shorter than 32 characters, or still the example placeholder
-- [ ] F3 (frontend) /kiosk page: pairing screen, staff name picker, PIN pad, punch result, who-is-in list
+Current batch: 3 (not started)
 
 ## To do (batch 3)
 - [ ] B4 (backend) Shifts CRUD, GET /api/timesheet, GET /api/me/clock-status and /api/me/entries
@@ -20,11 +15,6 @@ Current batch: 2 (not started)
 - [x] B2 (backend) Login, GET /api/me, role middleware, owner-only staff endpoints
 - [x] F1 (frontend) Scaffold web/, routing, API client with mock mode
 - [x] F2 (frontend) Login page and role-based routing
-
-## Later (not in v1)
-- [ ] Owner manual correction of missed or wrong punches
-- [ ] Flag odd punches (early, unscheduled, left open too long)
-- [ ] Selfie at punch
-- [ ] Rotating QR scan from staff phones
-- [ ] CSV export, pay rates, breaks, shift swaps, notifications
-- [ ] Forgot-password by email
+- [x] B3 (backend) Kiosk devices, pairing, staff PIN, kiosk staff list, punch lockout, who-is-in
+- [x] B6 (backend) Refuse unsafe JWT_SECRET outside tests
+- [x] F3 (frontend) /kiosk pairing, staff picker, PIN pad, punch result, who-is-in
