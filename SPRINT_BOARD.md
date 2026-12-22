@@ -1,11 +1,11 @@
 # Sprint board
-Current batch: 3 (not started)
+Current batch: 4 (not started)
 
-## To do (batch 3)
-- [ ] B4 (backend) Shifts CRUD, GET /api/timesheet, GET /api/me/clock-status and /api/me/entries
-- [ ] B5 (backend) Staff management: PUT /api/staff/:id (deactivate), owner password reset, change own password, inactive checks on login, token and punch
-- [ ] F4 (frontend) Owner screens: shift calendar, timesheet table, devices (pairing code, revoke), staff list (add, set PIN, deactivate, reset password)
-- [ ] F5 (frontend) Staff screens: my shifts, my hours (read-only), change my password
+## To do (batch 4)
+- [ ] B7 (backend) Staff-account safety: invalidate staff sessions after an owner password reset; block deactivation while clocked in
+- [ ] B8 (backend) Time-record safeguards: midnight Manila auto-close with `autoClosed`, restart catch-up, Manila range boundaries, overnight totals
+- [ ] F6 (frontend) Safety messages: reset-session confirmation, clocked-in deactivation block, distinct pairing-code errors, Manila dates and overnight labels
+- [ ] F7 (frontend) Owner exception review: identify auto-closed entries and explain overnight/date-range totals; no editing in this batch
 
 ## In progress
 ## Review
@@ -17,4 +17,16 @@ Current batch: 3 (not started)
 - [x] F2 (frontend) Login page and role-based routing
 - [x] B3 (backend) Kiosk devices, pairing, staff PIN, kiosk staff list, punch lockout, who-is-in
 - [x] B6 (backend) Refuse unsafe JWT_SECRET outside tests
-- [x] F3 (frontend) /kiosk pairing, staff picker, PIN pad, punch result, who-is-in
+- [x] F3 (frontend) /kiosk page: pairing screen, staff name picker, PIN pad, punch result, who-is-in list
+- [x] B4 (backend) Shifts CRUD, timesheet, own clock status and entries
+- [x] B5 (backend) Staff management, password flows, inactive checks
+- [x] F4 (frontend) Owner screens: shifts, timesheet, devices, and staff management
+- [x] F5 (frontend) Staff screens: my shifts, hours, and password change
+
+## Later (not in v1)
+- [ ] Owner correction of missed or wrong punches, with an audit trail
+- [ ] Flag odd punches (early, unscheduled, left open too long)
+- [ ] Selfie at punch
+- [ ] Rotating QR scan from staff phones
+- [ ] CSV export, pay rates, breaks, shift swaps, notifications
+- [ ] Forgot-password by email
