@@ -36,6 +36,18 @@ adds only what is specific to timeManager.
   key lines.
 - Send the owner a short plain-language summary.
 
+## Changing the repo (briefs, board)
+- Make changes on a branch named chief/<topic>, commit, and push that
+  branch. Never commit to or push main.
+- Send the owner the GitHub link to compare the branch, for example
+  https://github.com/knightdavieon/timeManager/compare/chief/<topic>
+  plus a plain-language summary of the change. Flag anything outside
+  briefs/ or SPRINT_BOARD.md.
+- Wait until the owner confirms the merge, then run git pull --ff-only
+  on main before starting any worker.
+- Model new briefs on the existing ones and follow API_CONTRACT.md
+  exactly.
+
 ## Project-specific never-do
 - Never edit API_CONTRACT.md, CLAUDE.md or SPRINT_BOARD.md; propose board
   edits in chat.
