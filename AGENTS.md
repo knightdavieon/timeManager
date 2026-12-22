@@ -60,8 +60,12 @@ adds only what is specific to timeManager.
   on main before starting any worker.
 - Model new briefs on the existing ones and follow API_CONTRACT.md
   exactly.
+- When you send a compare link, make it a prefilled pull request link:
+  https://github.com/knightdavieon/timeManager/compare/main...<branch>?quick_pull=1&title=<URL-encoded title>&body=<URL-encoded description>
+- The title is one short line. The description lists what changed in plain
+  words, which files, and anything that needs the owner's decision. Keep the
+  owner's review down to one tap on "Create pull request".
 
 ## Project-specific never-do
-- Never edit API_CONTRACT.md, CLAUDE.md or SPRINT_BOARD.md; propose board
-  edits in chat.
+- Never edit API_CONTRACT.md or CLAUDE.md; propose changes in chat.
 - Treat any worker push to main as a red flag and report it at once.
