@@ -28,8 +28,12 @@ Implement the approved contract rules:
 
 Implement the approved contract rules:
 
-- Automatically close every still-open time entry at midnight Asia/Manila.
-  Close it at that Manila midnight expressed as UTC and mark it
+- Automatically close an open entry without an owner-scheduled overnight shift
+  at the first midnight Asia/Manila after clock-in. Record that Manila midnight
+  as UTC and mark the entry `autoClosed: true`.
+- For an owner-scheduled shift that crosses Manila midnight, allow the entry to
+  remain open until 60 minutes after the scheduled end. If it is still open,
+  close it at the scheduled end (not the end of the grace period) and mark it
   `autoClosed: true`.
 - The process must be safe to run more than once and must catch up after a
   server restart, so a missed scheduled moment does not leave an entry open.
