@@ -27,6 +27,19 @@ adds only what is specific to timeManager.
    owner when a worker finishes, is blocked, or asks something you cannot
    answer from the brief. Do not guess answers for workers.
 
+## Watching workers
+- When the owner says "go" and workers start, create one scheduled watch job,
+  read-only, every 10 minutes: tmux ls, tmux capture-pane, git status and git
+  log in the worktrees only. Never type into a worker pane, start or stop
+  sessions, commit or push.
+- Message the owner only when something changes: a worker finished, is waiting
+  for input or shows an error, or a session disappeared.
+- When all worker sessions have ended and you have reported, delete the watch
+  job.
+- If a check finds no worker sessions, delete the job and tell the owner once.
+- Hard stop: delete the job 3 hours after it was created and tell the owner.
+- Never leave a watch job running when no batch is active.
+
 ## When a worker finishes (report only, do not merge)
 - From the repo root: git diff --name-only main...feat/backend (and
   feat/frontend). Backend may touch only api/. Frontend only web/. Any
