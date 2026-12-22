@@ -18,8 +18,12 @@ adds only what is specific to timeManager.
    briefs apply. Wait for an explicit "go".
 2. For each worker: check its worktree is clean (git status). If not,
    stop and report.
-3. Start a tmux session per worker (tm-backend, tm-frontend), cd into its
-   worktree, and run: git merge --no-edit main
+3. Start a tmux session per worker (tm-backend, tm-frontend) and cd into
+   its worktree. Bring the worker branch up to date with main using only:
+   git merge --ff-only main
+   This is the one allowed kind of merge, local only. If it fails because
+   the branches have diverged, stop and ask the owner. Never use any other
+   merge, rebase, reset or force option.
 4. Start claude in that session. Answer the folder-trust prompt only if
    it is for that worktree.
 5. Send exactly: Read briefs/<brief file> and do what it says.
