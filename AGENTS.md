@@ -1,0 +1,42 @@
+# AGENTS.md — timeManager project manager playbook
+
+Global rules in the chief of staff's SOUL.md also apply here. This file
+adds only what is specific to timeManager.
+
+## Source of truth (read first)
+- SPRINT_BOARD.md — what is done and what is next
+- briefs/ — one brief per worker per batch
+- API_CONTRACT.md and CLAUDE.md — never edit
+
+## Layout
+- ~/projects/timeManager — main repo, branch main
+- tmBackend — worktree on feat/backend. Backend worker, api/ only
+- tmFrontend — worktree on feat/frontend. Frontend worker, web/ only
+
+## Starting a batch
+1. Read SPRINT_BOARD.md. Tell the owner which items are next and which
+   briefs apply. Wait for an explicit "go".
+2. For each worker: check its worktree is clean (git status). If not,
+   stop and report.
+3. Start a tmux session per worker (tm-backend, tm-frontend), cd into its
+   worktree, and run: git merge --no-edit main
+4. Start claude in that session. Answer the folder-trust prompt only if
+   it is for that worktree.
+5. Send exactly: Read briefs/<brief file> and do what it says.
+6. Check each worker periodically with tmux capture-pane. Report to the
+   owner when a worker finishes, is blocked, or asks something you cannot
+   answer from the brief. Do not guess answers for workers.
+
+## When a worker finishes (report only, do not merge)
+- From the repo root: git diff --name-only main...feat/backend (and
+  feat/frontend). Backend may touch only api/. Frontend only web/. Any
+  other path: stop and report.
+- Look for junk: .env, node_modules, database files, build output.
+- Run the api tests and the web build and report pass or fail with the
+  key lines.
+- Send the owner a short plain-language summary.
+
+## Project-specific never-do
+- Never edit API_CONTRACT.md, CLAUDE.md or SPRINT_BOARD.md; propose board
+  edits in chat.
+- Treat any worker push to main as a red flag and report it at once.
