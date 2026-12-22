@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import type { Transport } from './api/transport';
 import { AuthProvider, homePathFor, useAuth } from './auth/AuthContext';
 import { RequireRole } from './auth/RequireRole';
+import { KioskPage } from './kiosk/KioskPage';
 import { LoginPage } from './pages/LoginPage';
 import { OwnerDashboard } from './pages/OwnerDashboard';
 import { StaffHome } from './pages/StaffHome';
@@ -39,8 +40,17 @@ export function AppRoutes() {
 
 export function App({ transport }: { transport: Transport }) {
   return (
-    <AuthProvider transport={transport}>
-      <AppRoutes />
-    </AuthProvider>
+    <Routes>
+      {/* The kiosk stays outside AuthProvider so it never touches a staff/owner session. */}
+      <Route path="/kiosk" element={<KioskPage transport={transport} />} />
+      <Route
+        path="*"
+        element={
+          <AuthProvider transport={transport}>
+            <AppRoutes />
+          </AuthProvider>
+        }
+      />
+    </Routes>
   );
 }
