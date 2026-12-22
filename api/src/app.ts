@@ -2,6 +2,8 @@ import express from 'express';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { staffRouter } from './routes/staff';
+import { devicesRouter } from './routes/devices';
+import { kioskRouter } from './routes/kiosk';
 import { errorHandler, notFound } from './errors';
 
 export function createApp() {
@@ -13,6 +15,8 @@ export function createApp() {
   api.use(healthRouter);
   api.use(authRouter);
   api.use(staffRouter);
+  api.use(devicesRouter);
+  api.use(kioskRouter);
   app.use('/api', api);
 
   app.use(notFound);
