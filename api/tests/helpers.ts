@@ -7,6 +7,9 @@ export const app = createApp();
 
 export async function resetDb() {
   await prisma.timeEntry.deleteMany();
+  await prisma.pinFailure.deleteMany();
+  await prisma.device.deleteMany();
+  await prisma.pairingCode.deleteMany();
   await prisma.shift.deleteMany();
   await prisma.user.deleteMany();
 }

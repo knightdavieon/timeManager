@@ -42,8 +42,45 @@ model TimeEntry {
   user     User      @relation(fields: [userId], references: [id])
   clockIn  DateTime
   clockOut DateTime?
-  deviceId String? // relation to devices table added in B3
+  deviceId String? // device used to clock in
+  device   Device?   @relation(fields: [deviceId], references: [id])
 
+  // The migration also adds a partial unique index (Prisma cannot express it):
+  // at most one open entry (clockOut IS NULL) per user.
   @@index([userId, clockIn])
   @@map("time_entries")
+}
+
+model Device {
+  id          String       @id @default(cuid())
+  name        String
+  tokenHash   String       @unique // SHA-256 of the device token
+  createdAt   DateTime     @default(now())
+  lastSeenAt  DateTime?
+  revokedAt   DateTime?
+  timeEntries TimeEntry[]
+  pinFailures PinFailure[]
+
+  @@map("devices")
+}
+
+model PairingCode {
+  id        String    @id @default(cuid())
+  codeHash  String    @unique // SHA-256 of the code
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@map("pairing_codes")
+}
+
+// Failed PIN attempts, kept in the database so a restart does not lift a lockout.
+model PinFailure {
+  id       String   @id @default(cuid())
+  deviceId String
+  device   Device   @relation(fields: [deviceId], references: [id])
+  at       DateTime
+
+  @@index([deviceId, at])
+  @@map("pin_failures")
 }

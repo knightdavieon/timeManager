@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { hashPassword } from '../auth';
+import { hashPassword, pinSchema } from '../auth';
 import { ApiError } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { toUserDto } from '../serialize';
@@ -12,6 +12,8 @@ const createStaffSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8, 'must be at least 8 characters'),
 });
+
+const setPinSchema = z.object({ pin: pinSchema });
 
 export const staffRouter = Router();
 
@@ -37,6 +39,21 @@ staffRouter.get('/staff', async (_req, res, next) => {
   try {
     const users = await prisma.user.findMany({ orderBy: { name: 'asc' } });
     res.json(users.map(toUserDto));
+  } catch (err) {
+    next(err);
+  }
+});
+
+staffRouter.put('/staff/:id/pin', async (req, res, next) => {
+  try {
+    const { pin } = setPinSchema.parse(req.body);
+    // Only staff accounts punch, so owner accounts have no PIN.
+    const { count } = await prisma.user.updateMany({
+      where: { id: req.params.id, role: 'staff' },
+      data: { pinHash: await hashPassword(pin) },
+    });
+    if (count === 0) throw new ApiError(404, 'NOT_FOUND', 'Staff member not found');
+    res.status(204).end();
   } catch (err) {
     next(err);
   }
