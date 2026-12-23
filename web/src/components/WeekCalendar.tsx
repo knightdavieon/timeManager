@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { Shift } from '../api';
-import { addDays, formatDay, manilaDay, weekStart } from '../time';
+import { addDays, crossesMidnight, formatDay, formatSpan, manilaDay, weekStart } from '../time';
 
 interface NavProps {
   monday: string;
@@ -26,6 +26,16 @@ export function WeekNav({ monday, onChange }: NavProps) {
   );
 }
 
+/** Start and end of a shift, saying plainly when it runs into the next day. */
+export function ShiftTime({ shift }: { shift: Shift }) {
+  return (
+    <>
+      <span>{formatSpan(shift.start, shift.end)}</span>
+      {crossesMidnight(shift.start, shift.end) && <span className="badge overnight">Continues into the next day</span>}
+    </>
+  );
+}
+
 interface Props {
   monday: string;
   shifts: Shift[];
@@ -36,17 +46,12 @@ interface Props {
 export function WeekCalendar({ monday, shifts, renderShift, renderDayAction }: Props) {
   const today = manilaDay(new Date());
   const sorted = [...shifts].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  // A shift that began before this week but runs into it is listed on the Monday.
-  const dayOf = (s: Shift) => {
-    const day = manilaDay(s.start);
-    return day < monday ? monday : day;
-  };
 
   return (
     <div className="week">
       {[0, 1, 2, 3, 4, 5, 6].map((n) => {
         const day = addDays(monday, n);
-        const own = sorted.filter((s) => dayOf(s) === day);
+        const own = sorted.filter((s) => manilaDay(s.start) === day);
         return (
           <section key={day} className={day === today ? 'day today' : 'day'} aria-label={formatDay(day)}>
             <h2>
@@ -54,10 +59,7 @@ export function WeekCalendar({ monday, shifts, renderShift, renderDayAction }: P
             </h2>
             {own.length === 0 && <p className="muted">No shifts</p>}
             {own.map((s) => (
-              <div key={s.id}>
-                {manilaDay(s.start) < monday && <span className="muted">Started {formatDay(manilaDay(s.start))}</span>}
-                {renderShift(s)}
-              </div>
+              <Fragment key={s.id}>{renderShift(s)}</Fragment>
             ))}
             {renderDayAction?.(day)}
           </section>

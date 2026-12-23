@@ -2,9 +2,9 @@ import { useCallback, useState } from 'react';
 import type { Shift } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorText } from '../../components/ErrorText';
-import { WeekCalendar, WeekNav } from '../../components/WeekCalendar';
+import { ShiftTime, WeekCalendar, WeekNav } from '../../components/WeekCalendar';
 import { useLoad } from '../../hooks';
-import { addDays, dayRange, formatDay, formatSpan, manilaDay, weekStart } from '../../time';
+import { addDays, dayRange, formatDay, manilaDay, weekStart } from '../../time';
 import { ShiftForm, type ShiftInput } from './ShiftForm';
 import { StaffFilter } from './StaffFilter';
 
@@ -93,7 +93,7 @@ export function ShiftsPage() {
           renderShift={(s) => (
             <button type="button" className="shift" onClick={() => open(manilaDay(s.start), s)}>
               <strong>{nameOf(s.staffId)}</strong>
-              <span>{formatSpan(s.start, s.end)}</span>
+              <ShiftTime shift={s} />
               {s.note && <span className="muted">{s.note}</span>}
             </button>
           )}

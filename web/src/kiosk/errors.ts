@@ -16,13 +16,18 @@ export function kioskErrorMessage(err: unknown): string {
   return (err instanceof ApiError && KIOSK_MESSAGES[err.code]) || GENERIC;
 }
 
-/** The contract defines no error codes for pairing, so any 4xx is treated as a code that did not work. */
+const PAIRING_MESSAGES: Record<string, string> = {
+  PAIRING_CODE_INVALID: 'That code is not correct. Check it and try again, or ask the owner for a new code.',
+  PAIRING_CODE_EXPIRED: 'That code has expired. Ask the owner for a new code.',
+  PAIRING_CODE_USED: 'That code has already been used. Ask the owner for a new code.',
+  NETWORK_ERROR: NETWORK,
+};
+
 export function pairingErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return GENERIC;
-  if (err.code === 'NETWORK_ERROR') return NETWORK;
-  if (err.status === 429) return 'Too many tries. Wait a few minutes, then try again.';
+  if (PAIRING_MESSAGES[err.code]) return PAIRING_MESSAGES[err.code];
   if (err.status >= 400 && err.status < 500) {
-    return 'That pairing code did not work. It may be mistyped, expired or already used. Ask the owner for a new code.';
+    return 'The tablet could not be paired. Check the code and tablet name, then try again.';
   }
   return GENERIC;
 }

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { DateRangeInputs, rangeProblem, thisWeek } from '../../components/DateRange';
+import { DateRangeInputs, DateRangeNote, rangeProblem, thisWeek } from '../../components/DateRange';
 import { EntriesTable } from '../../components/EntriesTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useLoad } from '../../hooks';
@@ -31,6 +31,7 @@ export function TimesheetPage() {
           Refresh
         </button>
       </div>
+      {!problem && <DateRangeNote {...range} />}
       <ErrorText>{problem ?? sheet.error ?? staff.error}</ErrorText>
       {sheet.loading && !sheet.data && <p className="muted">Loading timesheet…</p>}
       {!problem && sheet.data?.length === 0 && <p className="muted">No time entries for these dates.</p>}
@@ -40,7 +41,7 @@ export function TimesheetPage() {
             <div className="section-head">
               <h2>{row.name}</h2>
               <strong>
-                Total: {formatMinutes(row.totalMinutes)} ({row.totalMinutes} minutes)
+                Total in these dates: {formatMinutes(row.totalMinutes)} ({row.totalMinutes} minutes)
               </strong>
             </div>
             {row.entries.length === 0 ? (
@@ -50,6 +51,12 @@ export function TimesheetPage() {
             )}
             {row.entries.some((e) => !e.clockOut) && (
               <p className="notice">{row.name} has not clocked out of an entry, so this total is not final.</p>
+            )}
+            {row.entries.some((e) => e.autoClosed) && (
+              <p className="notice">
+                {row.name} did not clock out of at least one entry, so the system closed it. Check the real finish time
+                with them; this total may be wrong.
+              </p>
             )}
           </section>
         ))}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  crossesMidnight,
   dayRange,
   formatManilaDate,
   formatManilaDateTime,
@@ -8,6 +9,7 @@ import {
   manilaDay,
   manilaTimeInput,
   manilaToUtc,
+  minutesInRange,
   weekStart,
 } from './time';
 
@@ -36,13 +38,25 @@ describe('Manila calendar days', () => {
   it('covers whole Manila days', () => {
     expect(dayRange('2026-12-21', '2026-12-21')).toEqual({
       from: '2026-12-20T16:00:00.000Z',
-      to: '2026-12-21T15:59:59.999Z',
+      to: '2026-12-21T16:00:00.000Z',
     });
   });
 
   it('names the end day only for overnight spans', () => {
     expect(formatSpan('2026-12-21T01:00:00Z', '2026-12-21T09:00:00Z')).not.toContain('Dec');
     expect(formatSpan('2026-12-21T14:00:00Z', '2026-12-21T18:00:00Z')).toMatch(/Tue, Dec 22/);
+  });
+
+  it('knows when time runs past midnight, but not when it ends at midnight', () => {
+    expect(crossesMidnight('2026-12-21T14:00:00Z', '2026-12-21T18:00:00Z')).toBe(true);
+    expect(crossesMidnight('2026-12-21T08:00:00Z', '2026-12-21T16:00:00Z')).toBe(false);
+  });
+
+  it('counts only the minutes inside the range', () => {
+    const shift = ['2026-12-21T14:00:00Z', '2026-12-21T18:00:00Z'] as const; // 10 PM to 2 AM
+    expect(minutesInRange(...shift, dayRange('2026-12-21', '2026-12-21'))).toBe(120);
+    expect(minutesInRange(...shift, dayRange('2026-12-21', '2026-12-22'))).toBe(240);
+    expect(minutesInRange(...shift, dayRange('2026-12-25', '2026-12-25'))).toBe(0);
   });
 
   it('formats minutes', () => {

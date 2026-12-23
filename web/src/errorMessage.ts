@@ -4,6 +4,10 @@ const MESSAGES: Record<string, string> = {
   NETWORK_ERROR: 'Cannot reach the server. Check your connection and try again.',
   UNAUTHORIZED: 'Your session has ended. Please log in again.',
   ACCOUNT_DISABLED: 'This account has been disabled. Ask the owner for help.',
+  INVALID_CURRENT_PASSWORD: 'Your current password is wrong. Your password was not changed.',
+  STAFF_CLOCKED_IN:
+    'This person is still clocked in. Clock them out first. They can clock out on the kiosk tablet with their PIN, then you can deactivate them here.',
+  CANNOT_DEACTIVATE_SELF: 'You cannot deactivate your own account.',
   EMAIL_TAKEN: 'Another account already uses this email.',
 };
 

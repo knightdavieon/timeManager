@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { ErrorText } from '../../components/ErrorText';
-import { WeekCalendar, WeekNav } from '../../components/WeekCalendar';
+import { ShiftTime, WeekCalendar, WeekNav } from '../../components/WeekCalendar';
 import { useLoad } from '../../hooks';
-import { addDays, dayRange, formatSpan, manilaDay, weekStart } from '../../time';
+import { addDays, dayRange, manilaDay, weekStart } from '../../time';
 
 export function MyShiftsPage() {
   const { api } = useAuth();
@@ -29,7 +29,7 @@ export function MyShiftsPage() {
           shifts={shifts.data}
           renderShift={(s) => (
             <div className="shift">
-              <strong>{formatSpan(s.start, s.end)}</strong>
+              <ShiftTime shift={s} />
               {s.note && <span className="muted">{s.note}</span>}
             </div>
           )}

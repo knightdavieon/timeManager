@@ -1,5 +1,5 @@
 import { ApiError, type ApiRequest, type Transport } from './transport';
-import { addDays, manilaDay, manilaToUtc, weekStart } from '../time';
+import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
 
 /**
@@ -11,6 +11,8 @@ import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
 interface MockUser extends User {
   password: string;
   pin?: string;
+  /** Goes up on an owner reset, which makes older tokens invalid. */
+  session?: number;
 }
 
 export const MOCK_CREDENTIALS = {
@@ -22,6 +24,8 @@ export const MOCK_CREDENTIALS = {
 /** Fake kiosk data. The pairing code is reusable here so the demo can be re-paired after a reload. */
 export const MOCK_KIOSK = {
   pairingCode: '123456',
+  expiredCode: '000001',
+  usedCode: '000002',
   pins: { 'u-staff': '1234', 'u-staff2': '5678' } as Record<string, string>,
   deviceToken: 'mock-device-token',
   revokedDeviceToken: 'mock-device-revoked',
@@ -61,26 +65,30 @@ function seedActivity(): { shifts: Shift[]; entries: TimeEntry[] } {
       { id: `s-bea-${n}`, staffId: 'u-staff2', start: at(day, '16:00'), end: at(addDays(day, 1), '00:30'), note: null },
     ];
   });
-  const entry = (id: string, userId: string, clockIn: string, clockOut: string | null): TimeEntry => ({
+  const entry = (id: string, userId: string, clockIn: string, clockOut: string | null, autoClosed = false): TimeEntry => ({
     id,
     userId,
     clockIn,
     clockOut,
     deviceId: DEVICE_ID,
+    autoClosed,
   });
-  const entries = [1, 2].map((n) => {
-    const day = addDays(today, -n);
-    return entry(`e-sam-${n}`, 'u-staff', at(day, '07:58'), at(day, '16:05'));
-  });
+  const yesterday = addDays(today, -1);
+  const dayBefore = addDays(today, -2);
+  const entries = [
+    entry('e-sam-1', 'u-staff', at(yesterday, '07:58'), at(yesterday, '16:05')),
+    // Forgot to clock out, closed at midnight.
+    entry('e-sam-2', 'u-staff', at(dayBefore, '07:58'), at(yesterday, '00:00'), true),
+    // Forgot to clock out of an overnight shift, closed at its scheduled end.
+    entry('e-bea-2', 'u-staff2', at(dayBefore, '15:57'), at(yesterday, '00:30'), true),
+  ];
   entries.push(entry('e-bea-open', 'u-staff2', new Date(Date.now() - 2 * 3_600_000).toISOString(), null));
   return { shifts, entries };
 }
 
-function minutesOf(e: TimeEntry): number {
-  return e.clockOut ? Math.floor((Date.parse(e.clockOut) - Date.parse(e.clockIn)) / 60_000) : 0;
-}
-
 const TOKEN_PREFIX = 'mock-token-';
+
+const tokenFor = (u: MockUser) => TOKEN_PREFIX + u.id + (u.session ? `.${u.session}` : '');
 
 function publicUser(u: MockUser): User {
   const { id, name, email, role, active } = u;
@@ -136,13 +144,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const at = new Date(now).toISOString();
     const open = openEntry(u.id);
     if (open) open.clockOut = at;
-    else entries.push({ id: `e-${nextId++}`, userId: u.id, clockIn: at, clockOut: null, deviceId: DEVICE_ID });
+    else entries.push({ id: `e-${nextId++}`, userId: u.id, clockIn: at, clockOut: null, deviceId: DEVICE_ID, autoClosed: false });
     return { staffName: u.name, action: open ? 'out' : 'in', at };
   }
 
   function authUser(req: ApiRequest): MockUser {
-    const id = req.token?.startsWith(TOKEN_PREFIX) ? req.token.slice(TOKEN_PREFIX.length) : null;
-    const u = id ? users.find((x) => x.id === id) : undefined;
+    const u = users.find((x) => tokenFor(x) === req.token);
     if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'Please log in.');
     if (!u.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account has been disabled.');
     return u;
@@ -196,7 +203,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     if (!u) throw notFound();
     if (route === 'PUT staff') {
       const { name, email, active } = body as Partial<User>;
-      if (active === false && u.role === 'owner') throw invalid('You cannot deactivate yourself.');
+      if (active === false && u.role === 'owner') {
+        throw new ApiError(400, 'CANNOT_DEACTIVATE_SELF', 'You cannot deactivate yourself.');
+      }
+      if (active === false && openEntry(id)) {
+        throw new ApiError(400, 'STAFF_CLOCKED_IN', 'This staff member is clocked in.');
+      }
       if (email !== undefined) checkEmail(email, id);
       if (name !== undefined) u.name = name;
       if (email !== undefined) u.email = email;
@@ -211,6 +223,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     if (route === 'PUT staff/password') {
       if (String(body.newPassword ?? '').length < 8) throw invalid('Password must be at least 8 characters.');
       u.password = String(body.newPassword);
+      u.session = (u.session ?? 0) + 1;
       return undefined;
     }
     throw notFound();
@@ -223,8 +236,17 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       const t = Date.parse(iso);
       const from = query.get('from');
       const to = query.get('to');
-      return (!from || t >= Date.parse(from)) && (!to || t <= Date.parse(to));
+      return (!from || t >= Date.parse(from)) && (!to || t < Date.parse(to));
     };
+    const bounds = {
+      from: query.get('from') ?? '1970-01-01T00:00:00Z',
+      to: query.get('to') ?? '2999-01-01T00:00:00Z',
+    };
+    /** An overnight entry belongs to every range it touches. */
+    const touchesRange = (e: TimeEntry) =>
+      Date.parse(e.clockIn) < Date.parse(bounds.to) &&
+      (e.clockOut ? Date.parse(e.clockOut) : Date.now()) > Date.parse(bounds.from);
+    const minutesOf = (e: TimeEntry) => (e.clockOut ? minutesInRange(e.clockIn, e.clockOut, bounds) : 0);
     const item = /^\/(staff|shifts|devices)\/([^/]+)(?:\/(pin|password))?$/.exec(path);
     if (item && req.method !== 'POST') return handleItem(req, item[1], decodeURIComponent(item[2]), item[3]);
     const key = `${req.method} ${path}`;
@@ -240,7 +262,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
           throw new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email or password.');
         }
         if (!u.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account has been disabled.');
-        return { token: TOKEN_PREFIX + u.id, user: { id: u.id, name: u.name, role: u.role } };
+        return { token: tokenFor(u), user: { id: u.id, name: u.name, role: u.role } };
       }
       case 'GET /me':
         return publicUser(authUser(req));
@@ -260,7 +282,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         const u = authUser(req);
         const { currentPassword, newPassword } = (req.body ?? {}) as Record<string, string | undefined>;
         if (currentPassword !== u.password) {
-          throw new ApiError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect.');
+          throw new ApiError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect.');
         }
         if (!newPassword || newPassword.length < 8) throw invalid('Password must be at least 8 characters.');
         u.password = newPassword;
@@ -272,7 +294,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       }
       case 'GET /me/entries': {
         const { id } = authUser(req);
-        return entries.filter((e) => e.userId === id && inRange(e.clockIn));
+        return entries.filter((e) => e.userId === id && touchesRange(e));
       }
       case 'GET /shifts': {
         const u = authUser(req);
@@ -292,7 +314,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         return users
           .filter((u) => u.role === 'staff' && (!staffId || u.id === staffId))
           .map((u) => {
-            const own = entries.filter((e) => e.userId === u.id && inRange(e.clockIn));
+            const own = entries.filter((e) => e.userId === u.id && touchesRange(e));
             // Open entries count as 0 until clock-out.
             return { staffId: u.id, name: u.name, entries: own, totalMinutes: own.reduce((n, e) => n + minutesOf(e), 0) };
           });
@@ -306,8 +328,9 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       case 'POST /devices/pair': {
         const { code, name } = (req.body ?? {}) as { code?: string; name?: string };
         if (!code || !name) throw new ApiError(400, 'VALIDATION_ERROR', 'Code and name are required.');
-        // The contract names no error code for a bad pairing code; this one is mock-only.
-        if (code !== MOCK_KIOSK.pairingCode) throw new ApiError(400, 'VALIDATION_ERROR', 'Pairing code not accepted.');
+        if (code === MOCK_KIOSK.expiredCode) throw new ApiError(400, 'PAIRING_CODE_EXPIRED', 'Code expired.');
+        if (code === MOCK_KIOSK.usedCode) throw new ApiError(400, 'PAIRING_CODE_USED', 'Code already used.');
+        if (code !== MOCK_KIOSK.pairingCode) throw new ApiError(400, 'PAIRING_CODE_INVALID', 'Unknown code.');
         devices[0].revoked = false;
         return { deviceToken: MOCK_KIOSK.deviceToken };
       }

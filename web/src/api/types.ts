@@ -33,6 +33,8 @@ export interface TimeEntry {
   clockIn: string;
   clockOut: string | null;
   deviceId: string;
+  /** The server closed this entry because nobody clocked out. */
+  autoClosed: boolean;
 }
 
 export interface Shift {

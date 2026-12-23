@@ -29,7 +29,7 @@ describe('owner shifts', () => {
     await user.selectOptions(form.getByLabelText('Staff member'), 'Sam Staff');
     fireEvent.change(form.getByLabelText('Start time'), { target: { value: '22:00' } });
     fireEvent.change(form.getByLabelText('End time'), { target: { value: '02:00' } });
-    expect(form.getByText(/Ends the next day/)).toBeInTheDocument();
+    expect(form.getByText(/Continues into the next day/)).toBeInTheDocument();
     await user.click(form.getByRole('button', { name: 'Save shift' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Shift saved for Sam Staff');
@@ -72,6 +72,25 @@ describe('owner shifts', () => {
     await waitFor(() => expect(screen.queryByText('Opening')).not.toBeInTheDocument());
   });
 
+  it('lists an overnight shift only on its start day, marked as continuing', async () => {
+    const monday = weekStart(manilaDay(new Date()));
+    const shift = (id: string, day: string, note: string) => ({
+      id,
+      staffId: 'u-staff',
+      start: manilaToUtc(day, '22:00'),
+      end: manilaToUtc(addDays(day, 1), '02:00'),
+      note,
+    });
+    owner('shifts', (req) =>
+      req.method === 'GET' && req.path.startsWith('/shifts')
+        ? [shift('a', monday, 'this week'), shift('b', addDays(monday, -1), 'last week')]
+        : undefined,
+    );
+    expect(await screen.findByRole('button', { name: /this week/ })).toHaveTextContent('Continues into the next day');
+    expect(screen.getAllByText('Continues into the next day')).toHaveLength(1);
+    expect(screen.queryByText('last week')).not.toBeInTheDocument();
+  });
+
   it('keeps the form open when saving fails', async () => {
     owner('shifts', (req) => {
       if (req.method === 'PUT') throw new ApiError(0, 'NETWORK_ERROR', 'x');
@@ -94,36 +113,66 @@ describe('owner timesheet', () => {
               name: 'Sam Staff',
               totalMinutes: 480,
               entries: [
-                { id: '1', userId: 'u-staff', clockIn: '2026-12-21T00:00:00Z', clockOut: '2026-12-21T08:00:00Z', deviceId: 'd' },
-                { id: '2', userId: 'u-staff', clockIn: '2026-12-22T00:00:00Z', clockOut: null, deviceId: 'd' },
+                { id: '1', userId: 'u-staff', clockIn: '2026-12-21T00:00:00Z', clockOut: '2026-12-21T08:00:00Z', deviceId: 'd', autoClosed: false },
+                { id: '2', userId: 'u-staff', clockIn: '2026-12-22T00:00:00Z', clockOut: null, deviceId: 'd', autoClosed: false },
               ],
             },
           ]
         : undefined,
     );
     const sam = within(await screen.findByRole('region', { name: 'Sam Staff' }));
-    expect(sam.getByText('Total: 8h 0m (480 minutes)')).toBeInTheDocument();
+    expect(sam.getByText('Total in these dates: 8h 0m (480 minutes)')).toBeInTheDocument();
     expect(sam.getByText(/Dec 21, 2026.*8:00.*AM/i)).toBeInTheDocument();
     expect(sam.getByText('Not clocked out yet')).toBeInTheDocument();
     expect(sam.getByText(/total is not final/)).toBeInTheDocument();
   });
 
+  it('labels auto-closed entries, keeps their times and allows no editing', async () => {
+    const base = { userId: 'u-staff', deviceId: 'd' };
+    owner('timesheet', (req) =>
+      req.path.startsWith('/timesheet')
+        ? [
+            {
+              staffId: 'u-staff',
+              name: 'Sam Staff',
+              totalMinutes: 777,
+              entries: [
+                { ...base, id: '1', clockIn: '2026-12-21T01:00:00Z', clockOut: '2026-12-21T16:00:00Z', autoClosed: true },
+                { ...base, id: '2', clockIn: '2026-12-22T14:00:00Z', clockOut: '2026-12-22T18:00:00Z', autoClosed: true },
+                { ...base, id: '3', clockIn: '2026-12-23T01:00:00Z', clockOut: '2026-12-23T09:00:00Z', autoClosed: false },
+              ],
+            },
+          ]
+        : undefined,
+    );
+    const sam = within(await screen.findByRole('region', { name: 'Sam Staff' }));
+    const [, midnight, overnight, normal] = sam.getAllByRole('row');
+    expect(midnight).toHaveTextContent('Automatically closed at midnight — review needed');
+    expect(midnight).toHaveTextContent(/Dec 21, 2026.*9:00.*Dec 22, 2026.*12:00/);
+    expect(overnight).toHaveTextContent('Automatically closed at scheduled shift end — review needed');
+    expect(overnight).toHaveTextContent('Continued past midnight');
+    expect(normal).not.toHaveTextContent(/review needed|past midnight/);
+    expect(sam.getByText(/777 minutes/)).toBeInTheDocument();
+    expect(sam.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText(/full Manila calendar days.*Work past midnight is split/s)).toBeInTheDocument();
+  });
+
   it('filters by date and staff, and does not query an invalid range', async () => {
     const { calls } = owner('timesheet');
     await screen.findByRole('region', { name: 'Sam Staff' });
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-02' } });
+    fireEvent.change(screen.getByLabelText('From (Manila date)'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('To (Manila date, included)'), { target: { value: '2026-12-02' } });
     await userEvent.setup().selectOptions(screen.getByLabelText('Show staff'), 'Bea Barista');
     await waitFor(() => {
       const q = query(calls('GET', '/timesheet').at(-1)!);
       expect(Object.fromEntries(q)).toEqual({
         from: '2026-11-30T16:00:00.000Z',
-        to: '2026-12-02T15:59:59.999Z',
+        to: '2026-12-02T16:00:00.000Z',
         staffId: 'u-staff2',
       });
     });
     const before = calls('GET', '/timesheet').length;
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-09' } });
+    fireEvent.change(screen.getByLabelText('From (Manila date)'), { target: { value: '2026-12-09' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(/must not be after/);
     expect(calls('GET', '/timesheet')).toHaveLength(before);
   });
@@ -213,7 +262,7 @@ describe('owner staff', () => {
     await user.click(button('Reset password'));
     expect(calls('PUT', '/staff')).toHaveLength(0);
     await user.click(button('Yes, reset'));
-    expect(await screen.findByRole('status')).toHaveTextContent(/Password reset for Sam Staff/);
+    expect(await screen.findByRole('status')).toHaveTextContent(/Sam Staff was signed out of other sessions/);
     expect(calls('PUT', '/staff/u-staff/password')[0].body).toEqual({ newPassword: 'brand-new-pass' });
     expect(field).toHaveValue('');
     expect(container.innerHTML).not.toContain('brand-new-pass');
@@ -229,6 +278,18 @@ describe('owner staff', () => {
     await user.click(button('Yes, deactivate'));
     expect(await screen.findByRole('button', { name: 'Make active again' })).toBeInTheDocument();
     expect(calls('PUT', '/staff/u-staff')[0].body).toEqual({ active: false });
+  });
+
+  it('refuses to deactivate someone who is clocked in and says what to do', async () => {
+    owner('staff');
+    const user = await manage('Bea Barista');
+    await user.click(button('Deactivate'));
+    await user.click(button('Yes, deactivate'));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This person is still clocked in. Clock them out first.');
+    expect(alert).toHaveTextContent(/kiosk tablet/);
+    expect(within(screen.getByRole('row', { name: /Bea Barista/ })).getByText('Active')).toBeInTheDocument();
+    expect(button('Deactivate')).toBeEnabled();
   });
 
   it('offers no actions on the owner account', async () => {

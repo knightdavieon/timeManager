@@ -67,13 +67,17 @@ describe('kiosk pairing', () => {
     expect(container.innerHTML).not.toContain(MOCK_KIOSK.deviceToken);
   });
 
-  it('explains a code that did not work', async () => {
+  it.each([
+    ['999999', 'That code is not correct. Check it and try again, or ask the owner for a new code.'],
+    [MOCK_KIOSK.expiredCode, 'That code has expired. Ask the owner for a new code.'],
+    [MOCK_KIOSK.usedCode, 'That code has already been used. Ask the owner for a new code.'],
+  ])('explains why code %s did not work', async (code, message) => {
     renderKiosk();
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Pairing code'), '999999');
+    await user.type(screen.getByLabelText('Pairing code'), code);
     await user.type(screen.getByLabelText('Tablet name'), 'Counter');
     await user.click(button('Pair tablet'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/pairing code did not work/i);
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(deviceTokenStore.get()).toBeNull();
   });
 
