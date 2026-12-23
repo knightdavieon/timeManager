@@ -1,4 +1,4 @@
-# web (timeManager frontend)
+# web (TimeManager frontend)
 
 React + Vite + TypeScript.
 

@@ -44,7 +44,7 @@ export function LoginPage({ showMockHint = apiMode === 'mock' }: { showMockHint?
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={onSubmit} noValidate>
-        <h1>timeManager</h1>
+        <h1>TimeManager</h1>
         <p className="muted">Log in to see your shifts and hours.</p>
 
         <label>

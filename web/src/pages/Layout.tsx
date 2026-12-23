@@ -12,7 +12,7 @@ export function Layout({ nav }: { nav: NavItem[] }) {
   return (
     <div className="page">
       <header className="topbar">
-        <strong>timeManager</strong>
+        <strong>TimeManager</strong>
         <nav aria-label="Main">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to}>
