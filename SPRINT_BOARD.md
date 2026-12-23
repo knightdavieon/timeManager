@@ -1,17 +1,17 @@
 # Sprint board
-Current batch: 5 (not started)
+Current batch: none (batch 5 done)
 
 ## To do
-- [ ] B9 (backend) Bulk shifts: add, copy week, change times, delete, with preview
-- [ ] B10 (backend) Logo upload, view and removal
-- [ ] F8 (frontend) Rename to TimeManager and warm peach colours
-- [ ] F9 (frontend) Owner logo setting and logo on screens
-- [ ] F10 (frontend) Bulk scheduling screens
 
 ## In progress
 ## Review
 
 ## Done
+- [x] B9 (backend) Bulk shifts: add, copy week, change times, delete, with preview
+- [x] B10 (backend) Logo upload, view and removal
+- [x] F8 (frontend) Rename to TimeManager and warm peach colours
+- [x] F9 (frontend) Owner logo setting and logo on screens
+- [x] F10 (frontend) Bulk scheduling screens
 - [x] B7 (backend) Staff-account safety: invalidate staff sessions after an owner password reset; block deactivation while clocked in
 - [x] B8 (backend) Time-record safeguards: midnight Manila auto-close with `autoClosed`, restart catch-up, Manila range boundaries, overnight totals
 - [x] F6 (frontend) Safety messages: reset-session confirmation, clocked-in deactivation block, distinct pairing-code errors, Manila dates and overnight labels
