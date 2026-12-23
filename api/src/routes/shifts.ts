@@ -1,17 +1,26 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import {
+  bulkCreate,
+  bulkCreateSchema,
+  bulkDelete,
+  bulkDeleteSchema,
+  bulkUpdate,
+  bulkUpdateSchema,
+  copyWeek,
+  copyWeekSchema,
+} from '../bulkShifts';
 import { prisma } from '../db';
 import { ApiError } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { toShiftDto } from '../serialize';
-import { inRange, isoDateTime, staffRangeSchema } from '../validation';
+import { inRange, isoDateTime, shiftNote, staffRangeSchema } from '../validation';
 
 const createShiftSchema = z.object({
   staffId: z.string().min(1),
   start: isoDateTime,
   end: isoDateTime,
-  // An empty note is stored as no note.
-  note: z.string().trim().max(500).nullish().transform((n) => (n === '' ? null : n)),
+  note: shiftNote,
 });
 const updateShiftSchema = createShiftSchema
   .partial()
@@ -80,6 +89,38 @@ shiftsRouter.delete('/shifts/:id', requireRole('owner'), async (req, res, next) 
     const shift = await findShift(String(req.params.id));
     await prisma.shift.delete({ where: { id: shift.id } });
     res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+shiftsRouter.post('/shifts/bulk', requireRole('owner'), async (req, res, next) => {
+  try {
+    res.json(await bulkCreate(bulkCreateSchema.parse(req.body)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shiftsRouter.post('/shifts/copy-week', requireRole('owner'), async (req, res, next) => {
+  try {
+    res.json(await copyWeek(copyWeekSchema.parse(req.body)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shiftsRouter.post('/shifts/bulk-update', requireRole('owner'), async (req, res, next) => {
+  try {
+    res.json(await bulkUpdate(bulkUpdateSchema.parse(req.body)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shiftsRouter.post('/shifts/bulk-delete', requireRole('owner'), async (req, res, next) => {
+  try {
+    res.json(await bulkDelete(bulkDeleteSchema.parse(req.body)));
   } catch (err) {
     next(err);
   }

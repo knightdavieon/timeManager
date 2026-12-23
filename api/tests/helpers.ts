@@ -12,6 +12,7 @@ export async function resetDb() {
   await prisma.pairingCode.deleteMany();
   await prisma.shift.deleteMany();
   await prisma.user.deleteMany();
+  await prisma.logo.deleteMany();
 }
 
 export async function createUser(opts: { email: string; role: 'owner' | 'staff'; password?: string; active?: boolean }) {

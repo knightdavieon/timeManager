@@ -5,6 +5,9 @@ export const isoDateTime = z.iso
   .datetime({ offset: true, error: 'must be an ISO 8601 date-time with Z or an offset' })
   .transform((s) => new Date(s));
 
+/** An empty note is stored as no note. */
+export const shiftNote = z.string().trim().max(500).nullish().transform((n) => (n === '' ? null : n));
+
 export const rangeSchema = z
   .object({ from: isoDateTime.optional(), to: isoDateTime.optional() })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ['to'], error: 'must not be before from' });
