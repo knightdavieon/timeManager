@@ -96,3 +96,46 @@ User: { id, name, email, role, active }
   - The current password supplied to `PUT /me/password` is incorrect.
 - `CANNOT_DEACTIVATE_SELF` (400)
 - `STAFF_CLOCKED_IN` (400)
+
+## Bulk shifts (owner only)
+- Dates are Asia/Manila calendar dates "YYYY-MM-DD"; times are Manila "HH:mm".
+- All date ranges include both ends and cover at most 184 days.
+- Weekdays are 1 (Monday) to 7 (Sunday).
+- endTime earlier than startTime means the shift ends the next day.
+  Equal times are refused.
+- Every request takes preview: boolean (required). true saves nothing;
+  false saves all changes together or none.
+- Only shifts starting today (Manila) or later are created, changed or
+  deleted. Earlier ones are left alone and not listed.
+- A duplicate has the same staffId, start and end. It is skipped.
+
+- POST /shifts/bulk
+  { staffId, fromDate, toDate, weekdays, startTime, endTime, note?, preview }
+  Staff must be active.
+- POST /shifts/copy-week
+  { sourceWeekStart, targetFromDate, targetToDate, staffId?, preview }
+  sourceWeekStart is a Monday and may be in the past. Target dates run from
+  a Monday to a Sunday. Copies times and notes to the same weekdays.
+  Without staffId, copies all staff. Inactive staff are skipped.
+  Existing target shifts are kept.
+- POST /shifts/bulk-update
+  { staffId, fromDate, toDate, startTime, endTime, preview }
+  Changes the times of that staff member's shifts starting in the range.
+  A change that would make a duplicate is skipped.
+- POST /shifts/bulk-delete
+  { staffId, fromDate, toDate, preview }
+
+All four return:
+  { preview, shifts: [ { staffId, start, end, note } ],
+    skipped: [ { staffId, start, end, reason } ] }
+  shifts: what is (or would be) created, changed (new times) or deleted.
+  reason: "DUPLICATE" | "STAFF_INACTIVE"
+Invalid input: VALIDATION_ERROR (400).
+
+## Logo
+- GET /branding/logo (no auth) -> the image, or 404 NOT_FOUND if none
+- PUT /settings/logo (owner) { contentType, data } -> 204
+  contentType is "image/png" or "image/jpeg"; data is base64.
+  Replaces any existing logo. Maximum 1 MB image.
+  Errors: LOGO_INVALID (400), LOGO_TOO_LARGE (400)
+- DELETE /settings/logo (owner) -> 204
