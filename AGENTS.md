@@ -78,3 +78,14 @@ adds only what is specific to timeManager.
   - Make the edit on a chief/<topic> branch and send a PR. The owner merges it.
   - Never edit it while workers are running.
 - Treat any worker push to main as a red flag and report it at once.
+
+## Autopilot mode (overrides conflicting rules above)
+- Before starting, send one plan: batches, briefs, done criteria, and any API_CONTRACT.md changes needing approval. Wait for one "go".
+- Work on milestone/<name>, created from main. Never push or merge to main.
+- The "go" covers writing briefs, updating SPRINT_BOARD.md, starting workers, and merging their finished branches into the milestone branch.
+- Before each batch, bring worker branches up to date with the milestone branch.
+- Merge only if each worker stayed in its folder and tests and build pass.
+- If something fails, send it back to the worker, at most 2 times.
+- Message the owner only if: blocked, a merge conflict, an unapproved contract change, a new dependency or infrastructure, a secret or security concern, or the milestone is done.
+- Max 3 batches per "go". Watch every 20 minutes, stop after 6 hours.
+- At the end, send one PR link to main with a summary and test steps.
