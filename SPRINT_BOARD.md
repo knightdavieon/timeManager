@@ -1,16 +1,16 @@
 # Sprint board
-Current batch: 4 (not started)
+Current batch: none (batch 4 done)
 
-## To do (batch 4)
-- [ ] B7 (backend) Staff-account safety: invalidate staff sessions after an owner password reset; block deactivation while clocked in
-- [ ] B8 (backend) Time-record safeguards: midnight Manila auto-close with `autoClosed`, restart catch-up, Manila range boundaries, overnight totals
-- [ ] F6 (frontend) Safety messages: reset-session confirmation, clocked-in deactivation block, distinct pairing-code errors, Manila dates and overnight labels
-- [ ] F7 (frontend) Owner exception review: identify auto-closed entries and explain overnight/date-range totals; no editing in this batch
+## To do
 
 ## In progress
 ## Review
 
 ## Done
+- [x] B7 (backend) Staff-account safety: invalidate staff sessions after an owner password reset; block deactivation while clocked in
+- [x] B8 (backend) Time-record safeguards: midnight Manila auto-close with `autoClosed`, restart catch-up, Manila range boundaries, overnight totals
+- [x] F6 (frontend) Safety messages: reset-session confirmation, clocked-in deactivation block, distinct pairing-code errors, Manila dates and overnight labels
+- [x] F7 (frontend) Owner exception review: identify auto-closed entries and explain overnight/date-range totals; no editing in this batch
 - [x] B1 (backend) Scaffold api/, Prisma + SQLite schema, health endpoint, tests, owner seed
 - [x] B2 (backend) Login, GET /api/me, role middleware, owner-only staff endpoints
 - [x] F1 (frontend) Scaffold web/, routing, API client with mock mode
