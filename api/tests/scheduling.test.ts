@@ -151,20 +151,21 @@ describe('GET /api/timesheet', () => {
       clockIn: '2026-12-01T01:00:00.000Z',
       clockOut: '2026-12-01T02:30:30.000Z',
       deviceId: null,
+      autoClosed: false,
     });
     expect(res.body[0].entries[2].clockOut).toBeNull();
     expect(res.body[1]).toEqual({ staffId: ben.id, name: 'ben', entries: [], totalMinutes: 0 });
   });
 
-  it('filters by range and staff, counting an overnight entry whole on its clock-in day', async () => {
+  it('filters by range and staff, splitting an entry at the range boundary', async () => {
     await addEntry(ana.id, '2026-12-01T22:00:00Z', '2026-12-02T02:00:00Z');
     await addEntry(ana.id, DAY2, '2026-12-02T01:00:00Z');
     await addEntry(ben.id, '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z');
     const day1 = await as(ownerToken, 'get', `/timesheet?from=${DAY1}&to=${DAY2}&staffId=${ana.id}`);
     expect(day1.body).toHaveLength(1);
-    expect(day1.body[0]).toMatchObject({ staffId: ana.id, totalMinutes: 240 });
+    expect(day1.body[0]).toMatchObject({ staffId: ana.id, totalMinutes: 120 });
     const day2 = await as(ownerToken, 'get', `/timesheet?from=${DAY2}&staffId=${ana.id}`);
-    expect(day2.body[0].totalMinutes).toBe(60);
+    expect(day2.body[0].totalMinutes).toBe(180);
     expect((await as(ownerToken, 'get', '/timesheet?staffId=nope')).body).toEqual([]);
   });
 

@@ -25,7 +25,10 @@ devicesRouter.post('/devices/pair', async (req, res, next) => {
       data: { usedAt: now },
     });
     if (count === 0) {
-      throw new ApiError(400, 'INVALID_PAIRING_CODE', 'Pairing code is invalid, expired or already used');
+      const known = await prisma.pairingCode.findUnique({ where: { codeHash: sha256(code) } });
+      if (!known) throw new ApiError(400, 'PAIRING_CODE_INVALID', 'Pairing code is incorrect');
+      if (known.usedAt) throw new ApiError(400, 'PAIRING_CODE_USED', 'Pairing code was already used');
+      throw new ApiError(400, 'PAIRING_CODE_EXPIRED', 'Pairing code has expired');
     }
     const deviceToken = newDeviceToken();
     await prisma.device.create({ data: { name, tokenHash: sha256(deviceToken), lastSeenAt: now } });
@@ -39,12 +42,9 @@ devicesRouter.use('/devices', requireAuth, requireRole('owner'));
 
 devicesRouter.post('/devices/pairing-code', async (_req, res, next) => {
   try {
-    const now = new Date();
-    await prisma.pairingCode.deleteMany({
-      where: { OR: [{ usedAt: { not: null } }, { expiresAt: { lte: now } }] },
-    });
+    // Old codes are kept so the tablet can be told "expired" or "used" rather than "incorrect".
     const code = newPairingCode();
-    const expiresAt = new Date(now.getTime() + PAIRING_CODE_TTL_MS);
+    const expiresAt = new Date(Date.now() + PAIRING_CODE_TTL_MS);
     await prisma.pairingCode.create({ data: { codeHash: sha256(code), expiresAt } });
     res.status(201).json({ code, expiresAt: expiresAt.toISOString() });
   } catch (err) {

@@ -20,11 +20,12 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     const header = req.header('authorization') ?? '';
     const match = /^Bearer (.+)$/.exec(header);
     if (!match) throw new ApiError(401, 'UNAUTHORIZED', 'Missing bearer token');
-    const userId = verifyToken(match[1]);
-    if (!userId) throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token');
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const token = verifyToken(match[1]);
+    if (!token) throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token');
+    const user = await prisma.user.findUnique({ where: { id: token.userId } });
     if (!user) throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token');
     if (!user.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account is disabled');
+    if (user.tokenVersion !== token.version) throw new ApiError(401, 'UNAUTHORIZED', 'Invalid or expired token');
     req.user = user;
     next();
   } catch (err) {

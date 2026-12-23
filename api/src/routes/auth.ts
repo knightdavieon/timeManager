@@ -22,7 +22,7 @@ authRouter.post('/auth/login', async (req, res, next) => {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
     }
     if (!user.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account is disabled');
-    res.json({ token: signToken(user.id), user: { id: user.id, name: user.name, role: user.role as Role } });
+    res.json({ token: signToken(user), user: { id: user.id, name: user.name, role: user.role as Role } });
   } catch (err) {
     next(err);
   }

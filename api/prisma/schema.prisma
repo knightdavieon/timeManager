@@ -15,6 +15,7 @@ model User {
   role         String      @default("staff") // "owner" | "staff"
   active       Boolean     @default(true)
   pinHash      String?
+  tokenVersion Int         @default(0) // raised to invalidate every token issued before
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   shifts       Shift[]
@@ -37,16 +38,18 @@ model Shift {
 }
 
 model TimeEntry {
-  id       String    @id @default(cuid())
-  userId   String
-  user     User      @relation(fields: [userId], references: [id])
-  clockIn  DateTime
-  clockOut DateTime?
-  deviceId String? // device used to clock in
-  device   Device?   @relation(fields: [deviceId], references: [id])
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  clockIn    DateTime
+  clockOut   DateTime?
+  autoClosed Boolean   @default(false)
+  deviceId   String? // device used to clock in
+  device     Device?   @relation(fields: [deviceId], references: [id])
 
   // The migration also adds a partial unique index (Prisma cannot express it):
   // at most one open entry (clockOut IS NULL) per user.
+  // Generated migrations that rebuild this table drop it, so re-create it there.
   @@index([userId, clockIn])
   @@map("time_entries")
 }
