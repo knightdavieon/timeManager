@@ -6,6 +6,7 @@ import { LogoProvider } from './branding/Logo';
 import { KioskPage } from './kiosk/KioskPage';
 import { LoginPage } from './pages/LoginPage';
 import { Layout, type NavItem } from './pages/Layout';
+import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
 import { SettingsPage } from './pages/owner/SettingsPage';
 import { ShiftsPage } from './pages/owner/ShiftsPage';
@@ -17,6 +18,7 @@ import { MyShiftsPage } from './pages/staff/MyShiftsPage';
 
 const OWNER_NAV: NavItem[] = [
   { to: '/owner/shifts', label: 'Shifts' },
+  { to: '/owner/bulk-shifts', label: 'Bulk shifts' },
   { to: '/owner/timesheet', label: 'Timesheet' },
   { to: '/owner/staff', label: 'Staff' },
   { to: '/owner/devices', label: 'Devices' },
@@ -48,6 +50,7 @@ export function AppRoutes() {
         }
       >
         <Route path="shifts" element={<ShiftsPage />} />
+        <Route path="bulk-shifts" element={<BulkShiftsPage />} />
         <Route path="timesheet" element={<TimesheetPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="devices" element={<DevicesPage />} />

@@ -106,3 +106,12 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .kiosk-brand { grid-column: 1 / -1; font-size: 1.3rem; }
 .kiosk-brand .brand img { max-height: 4rem; max-width: 14rem; }
 .logo-preview { display: block; max-width: 100%; max-height: 8rem; margin-bottom: 1rem; }
+
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+.card > .notice { margin-bottom: 1rem; }
+.fields .week-input { flex: 1 1 200px; max-width: 320px; }
+.week-input .muted { font-size: 0.85rem; }
+.weekdays { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; border: 1px solid var(--line); border-radius: 6px; margin: 0 0 1rem; }
+.weekdays label { display: flex; align-items: center; gap: 0.35rem; }
+.weekdays input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
+.bulk-list { max-height: 24rem; overflow: auto; margin-bottom: 1rem; }

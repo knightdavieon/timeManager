@@ -38,7 +38,7 @@ npm run dev            # http://localhost:5173
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/shifts`, `/owner/timesheet`, `/owner/staff`, `/owner/devices`, `/owner/settings`
+- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/staff`, `/owner/devices`, `/owner/settings`
 - `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)

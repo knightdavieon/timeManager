@@ -1,6 +1,7 @@
 import { ApiError, type ApiRequest, type Transport } from './transport';
 import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
+import { mockBulkShifts } from './mockBulk';
 import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
 
 /**
@@ -312,6 +313,15 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         const shift = checkShift({ ...body, id: `s-new-${nextId++}`, note: body.note || null });
         shifts.push(shift);
         return shift;
+      }
+      case 'POST /shifts/bulk':
+      case 'POST /shifts/copy-week':
+      case 'POST /shifts/bulk-update':
+      case 'POST /shifts/bulk-delete': {
+        requireOwner(req);
+        const { result, next } = mockBulkShifts(path, req.body, shifts, users, () => `s-new-${nextId++}`);
+        if (!result.preview) shifts = next;
+        return result;
       }
       case 'GET /timesheet': {
         requireOwner(req);

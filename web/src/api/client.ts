@@ -1,6 +1,11 @@
 import type { Transport } from './transport';
 import type {
+  BulkAddInput,
+  BulkDeleteInput,
+  BulkResult,
+  BulkUpdateInput,
   ClockStatus,
+  CopyWeekInput,
   Device,
   KioskStaff,
   LoginResponse,
@@ -84,6 +89,16 @@ export function createApi(
     updateShift: (id: string, body: Partial<Omit<Shift, 'id'>>) =>
       user<Shift>('PUT', `/shifts/${encodeURIComponent(id)}`, body),
     deleteShift: (id: string) => user<void>('DELETE', `/shifts/${encodeURIComponent(id)}`),
+
+    // Bulk shifts (owner). preview: true saves nothing.
+    bulkAddShifts: (body: BulkAddInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk', { ...body, preview }),
+    copyWeek: (body: CopyWeekInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/copy-week', { ...body, preview }),
+    bulkUpdateShifts: (body: BulkUpdateInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk-update', { ...body, preview }),
+    bulkDeleteShifts: (body: BulkDeleteInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk-delete', { ...body, preview }),
 
     // Timesheet (owner)
     timesheet: (q: RangeQuery & { staffId?: string } = {}) =>
