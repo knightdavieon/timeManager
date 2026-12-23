@@ -1,4 +1,5 @@
 import express from 'express';
+import { logoRouter } from './routes/logo';
 import { healthRouter } from './routes/health';
 import { authRouter } from './routes/auth';
 import { staffRouter } from './routes/staff';
@@ -12,6 +13,7 @@ import { errorHandler, notFound } from './errors';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.use('/api', logoRouter); // has its own, larger body limit
   app.use(express.json({ limit: '100kb' }));
 
   const api = express.Router();

@@ -10,3 +10,17 @@ export function nextManilaMidnight(t: Date): Date {
 
 /** Ending exactly at midnight does not count as crossing it. */
 export const crossesManilaMidnight = (start: Date, end: Date) => nextManilaMidnight(start) < end;
+
+export const addDays = (t: Date, days: number) => new Date(t.getTime() + days * DAY_MS);
+
+/** The Manila midnight that begins the Manila day containing the given time. */
+export const startOfManilaDay = (t: Date) => addDays(nextManilaMidnight(t), -1);
+
+/** Midnight at the start of a Manila calendar date "YYYY-MM-DD". */
+export const manilaDate = (date: string) => new Date(`${date}T00:00:00+08:00`);
+
+/** 1 (Monday) to 7 (Sunday), by the Manila calendar. */
+export const manilaWeekday = (t: Date) => new Date(t.getTime() + OFFSET_MS).getUTCDay() || 7;
+
+/** Whole days from one Manila midnight to another. */
+export const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;

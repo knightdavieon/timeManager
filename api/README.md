@@ -12,6 +12,9 @@ npm run db:deploy            # create dev.db from the migrations
 npm run seed                 # create the first owner account (skips if it exists)
 ```
 
+After pulling changes that add a migration (such as the logo), run `npx prisma generate` and
+`npm run db:deploy` again.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -43,6 +46,20 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   `UNAUTHORIZED`). Changing your own password keeps your existing sessions.
 - Punches, automatic closing and deactivation are handled one at a time inside the process, so
   run a single API instance.
+
+## Bulk shifts
+- A preview runs the same planning code as a save and only leaves out the write. A save is one
+  transaction, so it applies completely or not at all.
+- `bulk` needs an active staff member. `bulk-update` and `bulk-delete` also work for deactivated
+  staff, like the single-shift routes. `copy-week` lists their shifts as `STAFF_INACTIVE`.
+- `bulk-update` keeps each shift's start date and note. Shifts already at the new times are not
+  listed. Skipped ones are listed with the new times they would have had.
+
+## Logo
+- Stored in the `logos` table, so a database backup includes it. The limit is 1 MB (1,048,576 bytes)
+  after decoding. `data` is plain base64, without a `data:` prefix.
+- The contents are checked by the format's opening bytes and end marker; the image is not fully decoded.
+- `PUT /settings/logo` accepts bodies up to 1500kb; every other route keeps the 100kb limit.
 
 ## Automatic closing of open entries
 - An open entry is closed at the first Manila midnight after its clock-in, unless it belongs to an

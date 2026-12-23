@@ -87,3 +87,13 @@ model PinFailure {
   @@index([deviceId, at])
   @@map("pin_failures")
 }
+
+// The cafe logo: at most one row, with the fixed id "logo".
+model Logo {
+  id          String   @id
+  contentType String // "image/png" | "image/jpeg"
+  data        Bytes
+  updatedAt   DateTime @updatedAt
+
+  @@map("logos")
+}
