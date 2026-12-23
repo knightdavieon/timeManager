@@ -89,7 +89,11 @@ export function ShiftForm({ shift, day: initialDay, staffId: initialStaff, staff
           <input value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} />
         </label>
       </div>
-      {overnight && <p className="muted">Ends the next day, {formatDay(addDays(day, 1))}.</p>}
+      {overnight && (
+        <p className="muted">
+          {end === '00:00' ? 'Ends at midnight.' : `Continues into the next day, ${formatDay(addDays(day, 1))}.`}
+        </p>
+      )}
       <ErrorText>{error}</ErrorText>
       <div className="toolbar">
         <button type="submit" className="primary" disabled={busy}>

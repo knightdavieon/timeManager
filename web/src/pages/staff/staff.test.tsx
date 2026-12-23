@@ -27,16 +27,16 @@ describe('my hours', () => {
   it('shows when I am not clocked in, and filters by Manila dates', async () => {
     const { calls } = renderAs('u-staff', '/staff/hours');
     expect(await screen.findByText('You are not clocked in')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2020-01-01' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2020-01-01' } });
+    fireEvent.change(screen.getByLabelText('From (Manila date)'), { target: { value: '2020-01-01' } });
+    fireEvent.change(screen.getByLabelText('To (Manila date, included)'), { target: { value: '2020-01-01' } });
     expect(await screen.findByText('No time entries for these dates.')).toBeInTheDocument();
     const q = new URLSearchParams(calls('GET', '/me/entries').at(-1)!.path.split('?')[1]);
     expect(q.get('from')).toBe('2019-12-31T16:00:00.000Z');
-    expect(q.get('to')).toBe('2020-01-01T15:59:59.999Z');
+    expect(q.get('to')).toBe('2020-01-01T16:00:00.000Z');
   });
 
   it('totals finished entries and marks open ones', async () => {
-    const at = { userId: 'u-staff', deviceId: 'd' };
+    const at = { userId: 'u-staff', deviceId: 'd', autoClosed: false };
     renderAs('u-staff', '/staff/hours', (req) =>
       req.path.startsWith('/me/entries')
         ? [
@@ -45,8 +45,36 @@ describe('my hours', () => {
           ]
         : undefined,
     );
-    expect(await screen.findByText('Total finished time: 4h 30m')).toBeInTheDocument();
+    await screen.findByText('Not clocked out yet');
+    fireEvent.change(screen.getByLabelText('From (Manila date)'), { target: { value: '2026-12-21' } });
+    fireEvent.change(screen.getByLabelText('To (Manila date, included)'), { target: { value: '2026-12-22' } });
+    expect(await screen.findByText('Total finished time in these dates: 4h 30m')).toBeInTheDocument();
     expect(screen.getByText('Not clocked out yet')).toBeInTheDocument();
+  });
+});
+
+describe('my hours across midnight', () => {
+  it('counts only time inside the dates and flags auto-closed entries', async () => {
+    renderAs('u-staff', '/staff/hours', (req) =>
+      req.path.startsWith('/me/entries')
+        ? [
+            {
+              id: '1',
+              userId: 'u-staff',
+              deviceId: 'd',
+              clockIn: '2026-12-21T14:00:00Z',
+              clockOut: '2026-12-21T18:30:00Z',
+              autoClosed: true,
+            },
+          ]
+        : undefined,
+    );
+    expect(await screen.findByText(/scheduled shift end — review needed/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('From (Manila date)'), { target: { value: '2026-12-22' } });
+    fireEvent.change(screen.getByLabelText('To (Manila date, included)'), { target: { value: '2026-12-22' } });
+    expect(await screen.findByText('Total finished time in these dates: 2h 30m')).toBeInTheDocument();
+    expect(screen.getByText('4h 30m')).toBeInTheDocument();
+    expect(screen.getByText(/Tell the owner your real finish/)).toBeInTheDocument();
   });
 });
 

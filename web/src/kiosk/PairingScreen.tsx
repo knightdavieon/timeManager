@@ -62,7 +62,8 @@ export function PairingScreen({ notice, onPair }: Props) {
         </button>
         {apiMode === 'mock' && (
           <div className="hint">
-            <strong>Mock mode</strong> (no backend). Pairing code: {MOCK_KIOSK.pairingCode}. Demo PINs: Sam Staff{' '}
+            <strong>Mock mode</strong> (no backend). Pairing code: {MOCK_KIOSK.pairingCode} (expired:{' '}
+            {MOCK_KIOSK.expiredCode}, already used: {MOCK_KIOSK.usedCode}). Demo PINs: Sam Staff{' '}
             {MOCK_KIOSK.pins['u-staff']}, Bea Barista {MOCK_KIOSK.pins['u-staff2']}.
           </div>
         )}

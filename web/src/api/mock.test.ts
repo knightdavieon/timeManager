@@ -49,4 +49,16 @@ describe('mock transport', () => {
     const { api } = setup();
     await expect(api.me()).rejects.toMatchObject({ status: 401 });
   });
+
+  it('ends staff sessions when the owner resets the password', async () => {
+    const { api, setToken } = setup();
+    const { email, password } = MOCK_CREDENTIALS.staff;
+    const old = (await api.login(email, password)).token;
+    setToken((await api.login(MOCK_CREDENTIALS.owner.email, MOCK_CREDENTIALS.owner.password)).token);
+    await api.resetStaffPassword('u-staff', 'brand-new-pass');
+    setToken(old);
+    await expect(api.me()).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    setToken((await api.login(email, 'brand-new-pass')).token);
+    await expect(api.me()).resolves.toMatchObject({ email });
+  });
 });

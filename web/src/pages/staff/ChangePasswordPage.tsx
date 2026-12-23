@@ -1,20 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError } from '../../api';
-import { isSessionError, useAuth } from '../../auth/AuthContext';
+import { useAuth } from '../../auth/AuthContext';
 import { ErrorText } from '../../components/ErrorText';
-import { errorMessage } from '../../errorMessage';
 import { useAction } from '../../hooks';
 import { MIN_PASSWORD } from '../../limits';
-
-/** The contract names no code for a wrong current password, so the wording covers any refusal. */
-function passwordError(err: unknown): string {
-  if (err instanceof ApiError && err.status >= 400 && err.status < 500 && !isSessionError(err)) {
-    return err.status === 401
-      ? 'Your current password is wrong. Your password was not changed.'
-      : 'Your password was not changed. Check your current password and try again.';
-  }
-  return errorMessage(err);
-}
 
 export function ChangePasswordPage() {
   const { api } = useAuth();
@@ -22,7 +10,7 @@ export function ChangePasswordPage() {
   const [next, setNext] = useState('');
   const [repeat, setRepeat] = useState('');
   const [saved, setSaved] = useState(false);
-  const { busy, error, setError, run } = useAction(passwordError);
+  const { busy, error, setError, run } = useAction();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

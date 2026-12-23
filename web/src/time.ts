@@ -55,10 +55,14 @@ export function weekStart(day: string): string {
   return addDays(day, -((weekday + 6) % 7));
 }
 
-/** UTC bounds covering both Manila days in full. */
+/** UTC bounds covering both Manila days in full. `from` is included and `to` is not, as in the contract. */
 export function dayRange(firstDay: string, lastDay: string): { from: string; to: string } {
-  const end = Date.parse(manilaToUtc(addDays(lastDay, 1), '00:00')) - 1;
-  return { from: manilaToUtc(firstDay, '00:00'), to: new Date(end).toISOString() };
+  return { from: manilaToUtc(firstDay, '00:00'), to: manilaToUtc(addDays(lastDay, 1), '00:00') };
+}
+
+/** True when the time runs past a Manila midnight. Ending exactly at midnight does not count. */
+export function crossesMidnight(start: string, end: string): boolean {
+  return manilaDay(new Date(Date.parse(end) - 1)) > manilaDay(start);
 }
 
 /** "Mon, Dec 21" */
@@ -85,4 +89,11 @@ export function formatMinutes(total: number): string {
 
 export function minutesBetween(start: string, end: string): number {
   return Math.floor((Date.parse(end) - Date.parse(start)) / 60_000);
+}
+
+/** Minutes of start–end that fall inside the range. */
+export function minutesInRange(start: string, end: string, range: { from: string; to: string }): number {
+  const from = Math.max(Date.parse(start), Date.parse(range.from));
+  const to = Math.min(Date.parse(end), Date.parse(range.to));
+  return Math.max(0, Math.floor((to - from) / 60_000));
 }

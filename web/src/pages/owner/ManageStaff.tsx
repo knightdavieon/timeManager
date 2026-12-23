@@ -55,7 +55,7 @@ export function ManageStaff({ person, onStart, onChanged, onClose }: Props) {
     setPassword('');
     void run(async () => {
       await api.resetStaffPassword(person.id, password);
-      onChanged(`Password reset for ${person.name}. Tell them the new one in person.`);
+      onChanged(`Password reset. ${person.name} was signed out of other sessions. Tell them the new password in person.`);
     });
   }
 
@@ -129,7 +129,7 @@ export function ManageStaff({ person, onStart, onChanged, onClose }: Props) {
         </label>
         <ConfirmAction
           label="Reset password"
-          question={`Reset the password for ${person.name}? Their old password will stop working.`}
+          question={`Reset the password for ${person.name}? Their old password will stop working and they will be signed out everywhere.`}
           confirmLabel="Yes, reset"
           disabled={busy || password.length < MIN_PASSWORD}
           onConfirm={resetPassword}

@@ -1,4 +1,4 @@
-import { addDays, manilaDay, weekStart } from '../time';
+import { addDays, formatDay, manilaDay, weekStart } from '../time';
 
 export interface DayRange {
   first: string;
@@ -19,13 +19,23 @@ export function DateRangeInputs({ value, onChange }: { value: DayRange; onChange
   return (
     <>
       <label>
-        From
+        From (Manila date)
         <input type="date" value={value.first} onChange={(e) => onChange({ ...value, first: e.target.value })} />
       </label>
       <label>
-        To
+        To (Manila date, included)
         <input type="date" value={value.last} onChange={(e) => onChange({ ...value, last: e.target.value })} />
       </label>
     </>
+  );
+}
+
+export function DateRangeNote({ first, last }: DayRange) {
+  return (
+    <p className="muted">
+      Showing {first === last ? formatDay(first) : `${formatDay(first)} to ${formatDay(last)}`}, full Manila calendar
+      days (midnight to midnight). Work past midnight is split: each day gets the time worked on that day, and totals
+      count only the time inside these dates.
+    </p>
   );
 }

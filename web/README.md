@@ -28,7 +28,8 @@ npm run dev            # http://localhost:5173
   - Staff: `staff@cafe.test` / `staff1234`
   - Disabled: `inactive@cafe.test` / `inactive1234`
   - Staff who is currently clocked in: `bea@cafe.test` / `bea12345`
-  - Kiosk (`/kiosk`): pairing code `123456`, PINs `1234` (Sam Staff) and `5678` (Bea Barista).
+  - Sample time entries include one closed at midnight and one closed at the end of an overnight shift
+  - Kiosk (`/kiosk`): pairing code `123456` (`000001` acts expired, `000002` already used), PINs `1234` (Sam Staff) and `5678` (Bea Barista).
     Punches live in memory and reset on reload; the pairing is remembered.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.

@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
-import { DateRangeInputs, rangeProblem, thisWeek } from '../../components/DateRange';
+import { DateRangeInputs, DateRangeNote, rangeProblem, thisWeek } from '../../components/DateRange';
 import { EntriesTable } from '../../components/EntriesTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useLoad } from '../../hooks';
-import { dayRange, formatManilaDateTime, formatMinutes, minutesBetween } from '../../time';
+import { dayRange, formatManilaDateTime, formatMinutes, minutesInRange } from '../../time';
 
 export function MyHoursPage() {
   const { api } = useAuth();
@@ -17,7 +17,12 @@ export function MyHoursPage() {
       [api, range],
     ),
   );
-  const finished = entries.data?.reduce((n, e) => n + (e.clockOut ? minutesBetween(e.clockIn, e.clockOut) : 0), 0);
+  // /me/entries has no total, so count here by the contract's rule: only the part inside the range.
+  const bounds = problem ? null : dayRange(range.first, range.last);
+  const finished = entries.data?.reduce(
+    (n, e) => n + (bounds && e.clockOut ? minutesInRange(e.clockIn, e.clockOut, bounds) : 0),
+    0,
+  );
 
   return (
     <>
@@ -46,6 +51,7 @@ export function MyHoursPage() {
           Refresh
         </button>
       </div>
+      {!problem && <DateRangeNote {...range} />}
       <ErrorText>{problem ?? entries.error}</ErrorText>
       {entries.loading && !entries.data && <p className="muted">Loading hours…</p>}
       {!problem && entries.data && (
@@ -56,8 +62,14 @@ export function MyHoursPage() {
             <>
               <EntriesTable entries={entries.data} label="My time entries" />
               <p>
-                <strong>Total finished time: {formatMinutes(finished ?? 0)}</strong>
+                <strong>Total finished time in these dates: {formatMinutes(finished ?? 0)}</strong>
               </p>
+              {entries.data.some((e) => e.autoClosed) && (
+                <p className="notice">
+                  You did not clock out of at least one entry, so the system closed it. Tell the owner your real finish
+                  time.
+                </p>
+              )}
             </>
           )}
         </section>
