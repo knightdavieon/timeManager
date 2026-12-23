@@ -79,13 +79,15 @@ adds only what is specific to timeManager.
   - Never edit it while workers are running.
 - Treat any worker push to main as a red flag and report it at once.
 
-## Autopilot mode (overrides conflicting rules above)
-- Before starting, send one plan: batches, briefs, done criteria, and any API_CONTRACT.md changes needing approval. Wait for one "go".
-- Work on milestone/<name>, created from main. Never push or merge to main.
-- The "go" covers writing briefs, updating SPRINT_BOARD.md, starting workers, and merging their finished branches into the milestone branch.
+## Autopilot mode (replaces conflicting steps above; SOUL.md still applies)
+- Before starting, send one plan: all batches, done criteria and any API_CONTRACT.md changes. Put all briefs and contract changes on one chief/<topic> branch and send its PR.
+- Start only after the owner merges that PR and says "go". Then run git pull --ff-only on main.
+- Create feat/milestone-<name> from main. Never push or merge to main.
 - Before each batch, bring worker branches up to date with the milestone branch.
-- Merge only if each worker stayed in its folder and tests and build pass.
-- If something fails, send it back to the worker, at most 2 times.
-- Message the owner only if: blocked, a merge conflict, an unapproved contract change, a new dependency or infrastructure, a secret or security concern, or the milestone is done.
-- Max 3 batches per "go". Watch every 20 minutes, stop after 6 hours.
-- At the end, send one PR link to main with a summary and test steps.
+- After each batch, verify tests, build, done criteria, contract compliance and folder scope (compared with the milestone branch). Merge into it only if all pass, then continue without asking.
+- Retry failures at most 2 times. If any remain, pause and tell the owner.
+- Message the owner only if blocked, a merge conflict, a new contract change, dependency or infrastructure, a security concern, or done.
+- Max 3 batches per "go".
+- Workers signal through Claude Code Stop and Notification hooks. A script checks signals and tmux every minute and wakes the chief only on change. This replaces the 10-minute watch job. Verify work before trusting a signal.
+- Stop after 6 hours and report what is finished and still running.
+- At the end, push the milestone branch and send one PR to main with batch times and test steps. Put board updates in a separate chief/ PR.
