@@ -2,10 +2,13 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import type { Transport } from './api/transport';
 import { AuthProvider, homePathFor, useAuth } from './auth/AuthContext';
 import { RequireRole } from './auth/RequireRole';
+import { LogoProvider } from './branding/Logo';
 import { KioskPage } from './kiosk/KioskPage';
 import { LoginPage } from './pages/LoginPage';
 import { Layout, type NavItem } from './pages/Layout';
+import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
+import { SettingsPage } from './pages/owner/SettingsPage';
 import { ShiftsPage } from './pages/owner/ShiftsPage';
 import { StaffPage } from './pages/owner/StaffPage';
 import { TimesheetPage } from './pages/owner/TimesheetPage';
@@ -15,9 +18,11 @@ import { MyShiftsPage } from './pages/staff/MyShiftsPage';
 
 const OWNER_NAV: NavItem[] = [
   { to: '/owner/shifts', label: 'Shifts' },
+  { to: '/owner/bulk-shifts', label: 'Bulk shifts' },
   { to: '/owner/timesheet', label: 'Timesheet' },
   { to: '/owner/staff', label: 'Staff' },
   { to: '/owner/devices', label: 'Devices' },
+  { to: '/owner/settings', label: 'Settings' },
 ];
 
 const STAFF_NAV: NavItem[] = [
@@ -45,9 +50,11 @@ export function AppRoutes() {
         }
       >
         <Route path="shifts" element={<ShiftsPage />} />
+        <Route path="bulk-shifts" element={<BulkShiftsPage />} />
         <Route path="timesheet" element={<TimesheetPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="devices" element={<DevicesPage />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route index element={<Navigate to="/owner/shifts" replace />} />
         <Route path="*" element={<Navigate to="/owner/shifts" replace />} />
       </Route>
@@ -72,17 +79,19 @@ export function AppRoutes() {
 
 export function App({ transport }: { transport: Transport }) {
   return (
-    <Routes>
-      {/* The kiosk stays outside AuthProvider so it never touches a staff/owner session. */}
-      <Route path="/kiosk" element={<KioskPage transport={transport} />} />
-      <Route
-        path="*"
-        element={
-          <AuthProvider transport={transport}>
-            <AppRoutes />
-          </AuthProvider>
-        }
-      />
-    </Routes>
+    <LogoProvider transport={transport}>
+      <Routes>
+        {/* The kiosk stays outside AuthProvider so it never touches a staff/owner session. */}
+        <Route path="/kiosk" element={<KioskPage transport={transport} />} />
+        <Route
+          path="*"
+          element={
+            <AuthProvider transport={transport}>
+              <AppRoutes />
+            </AuthProvider>
+          }
+        />
+      </Routes>
+    </LogoProvider>
   );
 }

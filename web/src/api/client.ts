@@ -1,9 +1,15 @@
 import type { Transport } from './transport';
 import type {
+  BulkAddInput,
+  BulkDeleteInput,
+  BulkResult,
+  BulkUpdateInput,
   ClockStatus,
+  CopyWeekInput,
   Device,
   KioskStaff,
   LoginResponse,
+  LogoType,
   PairingCode,
   PunchResult,
   Shift,
@@ -84,9 +90,24 @@ export function createApi(
       user<Shift>('PUT', `/shifts/${encodeURIComponent(id)}`, body),
     deleteShift: (id: string) => user<void>('DELETE', `/shifts/${encodeURIComponent(id)}`),
 
+    // Bulk shifts (owner). preview: true saves nothing.
+    bulkAddShifts: (body: BulkAddInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk', { ...body, preview }),
+    copyWeek: (body: CopyWeekInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/copy-week', { ...body, preview }),
+    bulkUpdateShifts: (body: BulkUpdateInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk-update', { ...body, preview }),
+    bulkDeleteShifts: (body: BulkDeleteInput, preview: boolean) =>
+      user<BulkResult>('POST', '/shifts/bulk-delete', { ...body, preview }),
+
     // Timesheet (owner)
     timesheet: (q: RangeQuery & { staffId?: string } = {}) =>
       user<TimesheetRow[]>('GET', `/timesheet${qs({ ...q })}`),
+
+    // Logo. Reading it needs no login; `data` is base64.
+    getLogo: () => transport({ method: 'GET', path: '/branding/logo', blob: true }) as Promise<Blob>,
+    setLogo: (body: { contentType: LogoType; data: string }) => user<void>('PUT', '/settings/logo', body),
+    removeLogo: () => user<void>('DELETE', '/settings/logo'),
   };
 }
 

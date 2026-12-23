@@ -8,6 +8,8 @@ const MESSAGES: Record<string, string> = {
   STAFF_CLOCKED_IN:
     'This person is still clocked in. Clock them out first. They can clock out on the kiosk tablet with their PIN, then you can deactivate them here.',
   CANNOT_DEACTIVATE_SELF: 'You cannot deactivate your own account.',
+  LOGO_INVALID: 'That file is not a PNG or JPEG image. Choose a different file.',
+  LOGO_TOO_LARGE: 'That image is over 1 MB. Choose a smaller one.',
   EMAIL_TAKEN: 'Another account already uses this email.',
 };
 

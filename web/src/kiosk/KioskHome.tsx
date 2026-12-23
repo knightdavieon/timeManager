@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, type Api, type KioskStaff, type PunchResult, type WhoIsIn } from '../api';
+import { Brand } from '../branding/Logo';
 import { formatManilaDateTime } from '../time';
 import { isDeviceError, kioskErrorMessage, wasRejected } from './errors';
 import { PinPad } from './PinPad';
@@ -101,6 +102,9 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
 
   return (
     <div className="kiosk">
+      <header className="kiosk-brand">
+        <Brand />
+      </header>
       <div>
         {step.view === 'names' && (
           <section className="card">

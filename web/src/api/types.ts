@@ -45,6 +45,59 @@ export interface Shift {
   note: string | null;
 }
 
+/*
+ * Bulk shift requests. Dates are Manila calendar dates "YYYY-MM-DD", times are Manila "HH:mm",
+ * and ranges include both ends.
+ */
+export interface BulkAddInput {
+  staffId: string;
+  fromDate: string;
+  toDate: string;
+  /** 1 (Monday) to 7 (Sunday). */
+  weekdays: number[];
+  startTime: string;
+  endTime: string;
+  note?: string;
+}
+
+export interface CopyWeekInput {
+  /** A Monday. */
+  sourceWeekStart: string;
+  /** A Monday. */
+  targetFromDate: string;
+  /** A Sunday. */
+  targetToDate: string;
+  /** Left out to copy everyone. */
+  staffId?: string;
+}
+
+export interface BulkUpdateInput {
+  staffId: string;
+  fromDate: string;
+  toDate: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface BulkDeleteInput {
+  staffId: string;
+  fromDate: string;
+  toDate: string;
+}
+
+export interface BulkSkipped {
+  staffId: string;
+  start: string;
+  end: string;
+  reason: 'DUPLICATE' | 'STAFF_INACTIVE';
+}
+
+export interface BulkResult {
+  preview: boolean;
+  shifts: Omit<Shift, 'id'>[];
+  skipped: BulkSkipped[];
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -80,6 +133,8 @@ export interface TimesheetRow {
   entries: TimeEntry[];
   totalMinutes: number;
 }
+
+export type LogoType = 'image/png' | 'image/jpeg';
 
 export interface ApiErrorBody {
   error: { code: string; message: string };

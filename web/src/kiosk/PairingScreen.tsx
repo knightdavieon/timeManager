@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { apiMode } from '../api';
 import { MOCK_KIOSK } from '../api/mock';
+import { Brand } from '../branding/Logo';
 import { pairingErrorMessage } from './errors';
 
 interface Props {
@@ -36,6 +37,7 @@ export function PairingScreen({ notice, onPair }: Props) {
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={onSubmit} noValidate>
+        <Brand />
         <h1>Pair this tablet</h1>
         <p className="muted">Ask the owner for a pairing code. Each code works once and expires after 10 minutes.</p>
         <label>
