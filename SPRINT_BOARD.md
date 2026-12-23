@@ -1,7 +1,12 @@
 # Sprint board
-Current batch: none (batch 4 done)
+Current batch: 5 (not started)
 
 ## To do
+- [ ] B9 (backend) Bulk shifts: add, copy week, change times, delete, with preview
+- [ ] B10 (backend) Logo upload, view and removal
+- [ ] F8 (frontend) Rename to TimeManager and warm peach colours
+- [ ] F9 (frontend) Owner logo setting and logo on screens
+- [ ] F10 (frontend) Bulk scheduling screens
 
 ## In progress
 ## Review
