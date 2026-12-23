@@ -11,9 +11,11 @@ export interface ApiRequest {
   token?: string | null;
   /** X-Device-Token for kiosk endpoints. */
   deviceToken?: string | null;
+  /** Resolve with the raw response as a Blob, for images. */
+  blob?: boolean;
 }
 
-/** A transport performs one request and resolves with the parsed JSON body (undefined for 204). */
+/** A transport performs one request and resolves with the parsed JSON body (undefined for 204), or a Blob if asked. */
 export type Transport = (req: ApiRequest) => Promise<unknown>;
 
 export class ApiError extends Error {
@@ -62,7 +64,7 @@ export async function parseResponse(res: Response): Promise<unknown> {
 
 export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch = fetch): Transport {
   return async (req) => {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: req.blob ? 'image/*' : 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     if (req.token) headers['Authorization'] = `Bearer ${req.token}`;
     if (req.deviceToken) headers['X-Device-Token'] = req.deviceToken;
@@ -73,10 +75,13 @@ export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch =
         method: req.method,
         headers,
         body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        // A replaced logo keeps its address, so check for a newer one.
+        ...(req.blob ? { cache: 'no-cache' as const } : {}),
       });
     } catch {
       throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection.');
     }
+    if (req.blob && res.ok) return res.blob();
     return parseResponse(res);
   };
 }

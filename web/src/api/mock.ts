@@ -1,4 +1,5 @@
 import { ApiError, type ApiRequest, type Transport } from './transport';
+import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
 
@@ -30,6 +31,9 @@ export const MOCK_KIOSK = {
   deviceToken: 'mock-device-token',
   revokedDeviceToken: 'mock-device-revoked',
 } as const;
+
+/** How each allowed image type starts, in base64. */
+const LOGO_SIGNATURES: Record<string, string> = { 'image/png': 'iVBORw0KGgo', 'image/jpeg': '/9j/' };
 
 const MAX_PIN_FAILURES = 5;
 const PIN_FAILURE_WINDOW_MS = 5 * 60_000;
@@ -112,6 +116,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       revoked: false,
     },
   ];
+  let logo: Blob | null = null;
   let nextId = 1;
   const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
   let pinFailures: number[] = [];
@@ -319,6 +324,23 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
             return { staffId: u.id, name: u.name, entries: own, totalMinutes: own.reduce((n, e) => n + minutesOf(e), 0) };
           });
       }
+      case 'GET /branding/logo':
+        if (!logo) throw notFound();
+        return logo;
+      case 'PUT /settings/logo': {
+        requireOwner(req);
+        const { contentType, data } = (req.body ?? {}) as { contentType?: string; data?: string };
+        const signature = LOGO_SIGNATURES[contentType ?? ''];
+        if (!signature || !data?.startsWith(signature)) throw new ApiError(400, 'LOGO_INVALID', 'Not a PNG or JPEG.');
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        if (bytes.length > MAX_LOGO_BYTES) throw new ApiError(400, 'LOGO_TOO_LARGE', 'Logo is over 1 MB.');
+        logo = new Blob([bytes], { type: contentType });
+        return undefined;
+      }
+      case 'DELETE /settings/logo':
+        requireOwner(req);
+        logo = null;
+        return undefined;
       case 'GET /devices':
         requireOwner(req);
         return devices;
@@ -356,6 +378,6 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     if (delayMs > 0) await sleep(delayMs);
     // Return copies so callers cannot mutate mock state.
     const result = handle(req);
-    return result === undefined ? undefined : structuredClone(result);
+    return result === undefined || result instanceof Blob ? result : structuredClone(result);
   };
 }

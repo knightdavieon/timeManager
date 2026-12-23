@@ -81,6 +81,8 @@ export interface TimesheetRow {
   totalMinutes: number;
 }
 
+export type LogoType = 'image/png' | 'image/jpeg';
+
 export interface ApiErrorBody {
   error: { code: string; message: string };
 }

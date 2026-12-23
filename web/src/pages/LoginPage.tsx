@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, apiMode } from '../api';
 import { MOCK_CREDENTIALS } from '../api/mock';
 import { homePathFor, useAuth } from '../auth/AuthContext';
+import { Brand } from '../branding/Logo';
 
 const ERROR_MESSAGES: Record<string, string> = {
   ACCOUNT_DISABLED: 'This account has been disabled. Ask the owner for help.',
@@ -44,7 +45,7 @@ export function LoginPage({ showMockHint = apiMode === 'mock' }: { showMockHint?
   return (
     <div className="login-wrap">
       <form className="card login" onSubmit={onSubmit} noValidate>
-        <h1>TimeManager</h1>
+        <Brand as="h1" />
         <p className="muted">Log in to see your shifts and hours.</p>
 
         <label>

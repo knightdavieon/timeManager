@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { Brand } from '../branding/Logo';
 import { formatManilaDate } from '../time';
 
 export interface NavItem {
@@ -12,7 +13,7 @@ export function Layout({ nav }: { nav: NavItem[] }) {
   return (
     <div className="page">
       <header className="topbar">
-        <strong>TimeManager</strong>
+        <Brand />
         <nav aria-label="Main">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to}>

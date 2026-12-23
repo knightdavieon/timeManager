@@ -4,6 +4,7 @@ import type {
   Device,
   KioskStaff,
   LoginResponse,
+  LogoType,
   PairingCode,
   PunchResult,
   Shift,
@@ -87,6 +88,11 @@ export function createApi(
     // Timesheet (owner)
     timesheet: (q: RangeQuery & { staffId?: string } = {}) =>
       user<TimesheetRow[]>('GET', `/timesheet${qs({ ...q })}`),
+
+    // Logo. Reading it needs no login; `data` is base64.
+    getLogo: () => transport({ method: 'GET', path: '/branding/logo', blob: true }) as Promise<Blob>,
+    setLogo: (body: { contentType: LogoType; data: string }) => user<void>('PUT', '/settings/logo', body),
+    removeLogo: () => user<void>('DELETE', '/settings/logo'),
   };
 }
 

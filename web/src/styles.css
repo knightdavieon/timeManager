@@ -98,3 +98,11 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 
 .entry-note { display: block; margin-top: 0.25rem; font-size: 0.85rem; }
 .badge.overnight { align-self: flex-start; background: var(--info-bg); margin-top: 0.25rem; }
+
+.brand { display: flex; align-items: center; gap: 0.6rem; }
+.brand img { max-height: 2.5rem; max-width: 9rem; object-fit: contain; }
+.login .brand { flex-direction: column; text-align: center; }
+.login .brand img { max-height: 6rem; max-width: 100%; }
+.kiosk-brand { grid-column: 1 / -1; font-size: 1.3rem; }
+.kiosk-brand .brand img { max-height: 4rem; max-width: 14rem; }
+.logo-preview { display: block; max-width: 100%; max-height: 8rem; margin-bottom: 1rem; }
