@@ -12,5 +12,12 @@ export function toShiftDto(s: Shift) {
 }
 
 export function toTimeEntryDto(e: TimeEntry) {
-  return { id: e.id, userId: e.userId, clockIn: e.clockIn, clockOut: e.clockOut, deviceId: e.deviceId };
+  return {
+    id: e.id,
+    userId: e.userId,
+    clockIn: e.clockIn,
+    clockOut: e.clockOut,
+    deviceId: e.deviceId,
+    autoClosed: e.autoClosed,
+  };
 }

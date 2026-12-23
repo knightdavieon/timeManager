@@ -1,6 +1,8 @@
 import { prisma } from './db';
 import { pinSchema, verifyPassword } from './auth';
 import { ApiError } from './errors';
+import { closeDueEntries } from './autoClose';
+import { runExclusive } from './queue';
 
 const MAX_PIN_FAILURES = 5;
 const PIN_FAILURE_WINDOW_MS = 5 * 60 * 1000;
@@ -11,16 +13,12 @@ export interface PunchResult {
   at: Date;
 }
 
-let queue: Promise<unknown> = Promise.resolve();
-
 /**
  * Punches run one at a time. Otherwise parallel requests could all pass the
  * lockout check before any failure is recorded, or toggle the same entry twice.
  */
 export function punch(deviceId: string, staffId: string, pin: string): Promise<PunchResult> {
-  const result = queue.then(() => doPunch(deviceId, staffId, pin));
-  queue = result.catch(() => undefined);
-  return result;
+  return runExclusive(() => doPunch(deviceId, staffId, pin));
 }
 
 async function doPunch(deviceId: string, staffId: string, pin: string): Promise<PunchResult> {
@@ -42,6 +40,8 @@ async function doPunch(deviceId: string, staffId: string, pin: string): Promise<
   }
 
   const at = new Date();
+  // An entry that is already due must not be mistaken for the current one.
+  await closeDueEntries(at, staff.id);
   const open = await prisma.timeEntry.findFirst({ where: { userId: staff.id, clockOut: null } });
   if (open) {
     await prisma.timeEntry.update({ where: { id: open.id }, data: { clockOut: at } });

@@ -85,7 +85,48 @@ it('deactivation blocks login, token and punch, hides from the kiosk, and keeps 
   expect((await login('ana@test.com', 'password123')).status).toBe(200);
 });
 
+describe('deactivating someone who is clocked in', () => {
+  const deactivate = () => as(ownerToken, 'put', `/staff/${ana.id}`).send({ name: 'Changed', active: false });
+
+  it('is refused and changes nothing', async () => {
+    const entry = await prisma.timeEntry.create({ data: { userId: ana.id, clockIn: new Date() } });
+    expectError(await deactivate(), 400, 'STAFF_CLOCKED_IN');
+    expect(await prisma.user.findUnique({ where: { id: ana.id } })).toEqual(ana);
+    expect((await as(anaToken, 'get', '/me')).status).toBe(200);
+    // Other edits still work, and so does deactivation once clocked out.
+    expect((await as(ownerToken, 'put', `/staff/${ana.id}`).send({ name: 'Ana B' })).status).toBe(200);
+    await prisma.timeEntry.update({ where: { id: entry.id }, data: { clockOut: new Date() } });
+    expect((await deactivate()).body).toMatchObject({ name: 'Changed', active: false });
+  });
+
+  it('is allowed when the open entry was already due to be closed', async () => {
+    await prisma.timeEntry.create({ data: { userId: ana.id, clockIn: new Date(Date.now() - 48 * 3600_000) } });
+    expect((await deactivate()).status).toBe(200);
+    expect((await prisma.timeEntry.findFirstOrThrow()).autoClosed).toBe(true);
+  });
+});
+
 describe('PUT /api/staff/:id/password', () => {
+  it('invalidates every earlier token of that person only', async () => {
+    const second = await loginToken('ana@test.com');
+    const ben = await createUser({ email: 'ben@test.com', role: 'staff' });
+    const benToken = await loginToken('ben@test.com');
+    await as(ownerToken, 'put', `/staff/${ana.id}/password`).send({ newPassword: 'brand-new-pw' });
+
+    for (const token of [anaToken, second]) {
+      expectError(await as(token, 'get', '/me'), 401, 'UNAUTHORIZED');
+      expectError(await as(token, 'get', '/shifts'), 401, 'UNAUTHORIZED');
+    }
+    const fresh = await loginToken('ana@test.com', 'brand-new-pw');
+    expect((await as(fresh, 'get', '/me')).status).toBe(200);
+    expect((await as(benToken, 'get', '/me')).body.id).toBe(ben.id);
+    expect((await as(ownerToken, 'get', '/me')).status).toBe(200);
+
+    // Inactive wins over an outdated token, as the contract asks.
+    await as(ownerToken, 'put', `/staff/${ana.id}`).send({ active: false });
+    expectError(await as(anaToken, 'get', '/me'), 401, 'ACCOUNT_DISABLED');
+  });
+
   it('replaces the password without returning anything', async () => {
     const res = await as(ownerToken, 'put', `/staff/${ana.id}/password`).send({ newPassword: 'brand-new-pw' });
     expect(res.status).toBe(204);
@@ -124,6 +165,8 @@ describe('PUT /api/me/password', () => {
     expect((await change(anaToken, 'password123', 'anas-new-pw')).status).toBe(204);
     expectError(await login('ana@test.com', 'password123'), 401, 'INVALID_CREDENTIALS');
     expect((await login('ana@test.com', 'anas-new-pw')).status).toBe(200);
+    // Unlike an owner reset, this keeps existing sessions.
+    expect((await as(anaToken, 'get', '/me')).status).toBe(200);
     expect((await login('owner@test.com', 'password123')).status).toBe(200);
     expect((await change(ownerToken, 'password123', 'owners-new-pw')).status).toBe(204);
     expect((await login('owner@test.com', 'owners-new-pw')).status).toBe(200);

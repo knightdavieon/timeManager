@@ -11,5 +11,14 @@ export const rangeSchema = z
 
 export const staffRangeSchema = rangeSchema.safeExtend({ staffId: z.string().min(1).optional() });
 
+/**
+ * Prisma filter for time entries with any part in the range. An entry that starts in the range
+ * always counts, even with zero length; one that ends exactly at `from` does not.
+ */
+export const overlapsRange = ({ from, to }: { from?: Date; to?: Date }) => ({
+  clockIn: { lt: to },
+  ...(from && { OR: [{ clockIn: { gte: from } }, { clockOut: { gt: from } }, { clockOut: null }] }),
+});
+
 /** Prisma filter: from is inclusive, to is exclusive. */
 export const inRange = (q: { from?: Date; to?: Date }) => ({ gte: q.from, lt: q.to });

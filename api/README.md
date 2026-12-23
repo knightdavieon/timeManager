@@ -33,24 +33,43 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   so deactivated accounts get `ACCOUNT_DISABLED` (401) right away.
 - Error codes used so far that the contract does not list: `UNAUTHORIZED` (401),
   `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `VALIDATION_ERROR` (400),
-  `INVALID_JSON` (400), `EMAIL_TAKEN` (409), `NOT_FOUND` (404), `INTERNAL` (500),
-  `INVALID_PAIRING_CODE` (400: unknown, used or expired code),
-  `INVALID_CURRENT_PASSWORD` (400: wrong current password on `PUT /me/password`),
-  `CANNOT_DEACTIVATE_SELF` (400).
+  `INVALID_JSON` (400), `EMAIL_TAKEN` (409), `NOT_FOUND` (404), `INTERNAL` (500).
 - Outside tests (`NODE_ENV=test`), the server and the seed script refuse to start if
   `JWT_SECRET` is missing, under 32 characters, or still the example placeholder.
 - Device tokens and pairing codes are stored only as SHA-256 hashes, PINs as bcrypt hashes.
 - PIN lockout: 5 failures on a device in a sliding 5 minutes give `TOO_MANY_ATTEMPTS`, even
   for a correct PIN. A successful punch does not reset the count.
-- Punches are handled one at a time inside the process, so run a single API instance.
+- An owner password reset invalidates every token that staff member already had (they get
+  `UNAUTHORIZED`). Changing your own password keeps your existing sessions.
+- Punches, automatic closing and deactivation are handled one at a time inside the process, so
+  run a single API instance.
+
+## Automatic closing of open entries
+- An open entry is closed at the first Manila midnight after its clock-in, unless it belongs to an
+  overnight shift. Then it may stay open until 60 minutes after the scheduled end, and is closed
+  *at* the scheduled end. Either way it gets `autoClosed: true`.
+- An overnight shift is one that crosses a Manila midnight; ending exactly at midnight is not
+  crossing. It applies to an entry if it had not ended at clock-in and starts before the entry's
+  first midnight. If several apply, the one that starts first is used.
+- The check runs at startup before the server accepts requests, then every minute, and for the
+  person concerned right before a punch or deactivation. So an entry can show as open for up to
+  a minute after it is due, but a punch never closes an entry that was already due.
+- It depends only on stored entries and shifts, so rerunning it changes nothing and it catches up
+  after downtime. It uses the shift as it is when the entry is closed: later shift edits do not
+  change closed entries.
+- Limit: run one API instance. A second one would not overwrite a clock-out with an automatic one,
+  but punches and deactivations on different instances would no longer be kept in order.
 
 ## Date ranges and totals
 - `from` and `to` are optional ISO 8601 date-times with `Z` or an offset. A plain date is
   rejected, because it does not say which time zone's midnight is meant.
-- `from` is inclusive and `to` is exclusive. A shift belongs to the range its `start` is in, and a
-  time entry to the range its `clockIn` is in. Entries are never split, so back-to-back ranges
-  count each one exactly once.
-- `totalMinutes` adds up completed entries, then rounds down to a whole minute. Open entries
-  (`clockOut: null`) are listed but add 0 until the person clocks out.
+- `from` is inclusive and `to` is exclusive. For a Manila calendar day, send its midnights as UTC:
+  December 1 is `from=2026-11-30T16:00:00Z&to=2026-12-01T16:00:00Z`.
+- A shift belongs to the range its `start` is in. A time entry is listed in every range it overlaps
+  (timesheet and `/me/entries`), always whole, with its real clock-in and clock-out.
+- `totalMinutes` counts only the part of each completed entry inside the range, so overnight work is
+  split between its Manila days. The sum is rounded down once to a whole minute, so separate day
+  totals can add up to slightly less than the total for the whole period.
+- Open entries (`clockOut: null`) are listed but add 0 until they are closed.
 - The timesheet lists every active staff member, even with no entries. Deactivated staff appear
   when they have entries in the range, or when asked for by `staffId`.

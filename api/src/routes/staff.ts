@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { hashPassword, passwordSchema, pinSchema } from '../auth';
+import { closeDueEntries } from '../autoClose';
 import { ApiError } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { runExclusive } from '../queue';
 import { toUserDto } from '../serialize';
 
 const createStaffSchema = z.object({
@@ -61,7 +63,18 @@ staffRouter.put('/staff/:id', async (req, res, next) => {
     if (data.active === false && req.params.id === req.user!.id) {
       throw new ApiError(400, 'CANNOT_DEACTIVATE_SELF', 'You cannot deactivate your own account');
     }
-    const user = await prisma.user.update({ where: { id: req.params.id }, data });
+    const { id } = req.params;
+    const save = () => prisma.user.update({ where: { id }, data });
+    const user =
+      data.active === false
+        ? await runExclusive(async () => {
+            await closeDueEntries(new Date(), id);
+            if (await prisma.timeEntry.findFirst({ where: { userId: id, clockOut: null } })) {
+              throw new ApiError(400, 'STAFF_CLOCKED_IN', 'This staff member is still clocked in');
+            }
+            return save();
+          })
+        : await save();
     res.json(toUserDto(user));
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -82,7 +95,7 @@ staffRouter.put('/staff/:id/password', async (req, res, next) => {
     // Staff accounts only: owners change their own through /me/password, which checks the current one.
     const { count } = await prisma.user.updateMany({
       where: { id: req.params.id, role: 'staff' },
-      data: { passwordHash: await hashPassword(newPassword) },
+      data: { passwordHash: await hashPassword(newPassword), tokenVersion: { increment: 1 } },
     });
     if (count === 0) throw new ApiError(404, 'NOT_FOUND', 'Staff member not found');
     res.status(204).end();

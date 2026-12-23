@@ -78,7 +78,8 @@ describe('pairing', () => {
     expect(ttl).toBeLessThanOrEqual(10 * 60_000);
 
     await prisma.pairingCode.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } });
-    expectError(await pair(code), 400, 'INVALID_PAIRING_CODE');
+    await newCode(); // making another code must not turn "expired" into "incorrect"
+    expectError(await pair(code), 400, 'PAIRING_CODE_EXPIRED');
     expect(await prisma.device.count()).toBe(0);
   });
 
@@ -86,12 +87,14 @@ describe('pairing', () => {
     const { code } = await newCode();
     const results = await Promise.all([pair(code), pair(code), pair(code)]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 400, 400]);
-    expectError(await pair(code), 400, 'INVALID_PAIRING_CODE');
+    for (const r of results.filter((r) => r.status === 400)) expectError(r, 400, 'PAIRING_CODE_USED');
+    await newCode();
+    expectError(await pair(code), 400, 'PAIRING_CODE_USED');
     expect(await prisma.device.count()).toBe(1);
   });
 
   it('rejects unknown codes and a missing name', async () => {
-    expectError(await pair('0000000000'), 400, 'INVALID_PAIRING_CODE');
+    expectError(await pair('0000000000'), 400, 'PAIRING_CODE_INVALID');
     expectError(await pair((await newCode()).code, ' '), 400, 'VALIDATION_ERROR');
   });
 
