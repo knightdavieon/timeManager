@@ -53,7 +53,7 @@ async function encrypt(pin: string, publicKey = key.publicKey) {
   const imported = await webcrypto.subtle.importKey('spki', spki, algorithm, false, ['encrypt']);
   return Buffer.from(await webcrypto.subtle.encrypt(algorithm, imported, Buffer.from(pin))).toString('base64');
 }
-async function saved(action: 'in' | 'out', time: string | Date, over: { pin?: string; [k: string]: unknown } = {}) {
+async function saved(action: 'in' | 'out' | 'unknown', time: string | Date, over: { pin?: string; [k: string]: unknown } = {}) {
   const { pin = PIN, ...rest } = over;
   return {
     id: randomUUID() as string,
@@ -76,7 +76,8 @@ async function sync(...punches: { id: string }[]) {
 const entries = () => prisma.timeEntry.findMany({ orderBy: { clockIn: 'asc' } });
 const issues = async () => (await asOwner('get', '/punch-issues')).body as any[];
 const reasons = async () => (await issues()).map((i) => i.reason);
-const decide = (id: string, how: 'approve' | 'reject') => asOwner('post', `/punch-issues/${id}/${how}`);
+const decide = (id: string, how: 'approve' | 'reject', body?: object) =>
+  asOwner('post', `/punch-issues/${id}/${how}`).send(body);
 const timesheet = async () => (await asOwner('get', `/timesheet?staffId=${ana.id}`)).body[0];
 const shift = (start: string, end: string) =>
   prisma.shift.create({ data: { staffId: ana.id, start: at(start), end: at(end) } });
@@ -327,7 +328,7 @@ describe('held punches', () => {
     await sync(await saved('in', '12-10 13:00'), await saved('out', '12-10 17:00'));
     await sync(await saved('in', '12-10 14:00'));
     await sync(await saved('in', '12-10 09:00'), await saved('out', '12-10 12:00')); // fits before it
-    expect(await reasons()).toEqual(['UNMATCHED']);
+    expect(await reasons()).toEqual(['OVERLAP']);
     expect((await timesheet()).totalMinutes).toBe(420);
   });
 });
@@ -419,8 +420,8 @@ describe('lateMinutes', () => {
 
   it('is null with no shift, or once the shift is over', async () => {
     await shift('12-10 09:00', '12-10 11:00');
-    await sync(await saved('in', '12-10 11:00'), await saved('out', '12-10 12:00'));
     await sync(await saved('in', '12-09 11:00'));
+    await sync(await saved('in', '12-10 11:00'), await saved('out', '12-10 12:00'));
     expect(await late()).toEqual([null, null]);
   });
 
@@ -454,8 +455,7 @@ describe('lateMinutes', () => {
     const [i, o] = [await saved('in', '12-10 09:00', { pin: '9999' }), await saved('out', '12-10 12:00')];
     await sync(i, o, await saved('in', '12-10 13:00'), await saved('out', '12-10 17:00'));
     expect(await late()).toEqual([240]);
-    expect((await decide(i.id, 'approve')).status).toBe(204);
-    expect((await decide(o.id, 'approve')).status).toBe(204);
+    expect((await decide(i.id, 'approve')).status).toBe(204); // with its clock-out
     expect(await late()).toEqual([null, null]);
     expect((await timesheet()).totalMinutes).toBe(420);
   });
@@ -492,7 +492,8 @@ describe('owner review', () => {
     await sync(i, o);
     await online({});
     expect((await decide(i.id, 'approve')).status).toBe(204);
-    expect((await decide(o.id, 'approve')).status).toBe(204);
+    expectError(await decide(o.id, 'approve'), 409, 'ALREADY_DECIDED'); // approved with its clock-in
+    expect((await issues()).map((x) => [x.status, x.decidedBy])).toEqual(Array(2).fill(['approved', 'owner']));
     expect(await entries()).toMatchObject([
       { clockIn: at('12-09 09:00'), clockOut: at('12-09 17:00'), autoClosed: false },
       { clockOut: null },
@@ -534,5 +535,179 @@ describe('owner review', () => {
       expectError(await call().set('Authorization', `Bearer ${token}`), 403, 'FORBIDDEN');
       expectError(await call().set('X-Device-Token', 'dev'), 401, 'UNAUTHORIZED');
     }
+  });
+});
+
+describe('unanswered punches', () => {
+  it('are held as NO_ACTION, or WRONG_PIN, and never change the entries', async () => {
+    await sync(await saved('in', '12-10 09:00'));
+    await sync(
+      await saved('unknown', '12-10 12:00'),
+      await saved('unknown', '12-10 13:00', { pin: '9999' }),
+      await saved('unknown', '12-10 14:00', { pinKeyId: 'old' }),
+      await saved('unknown', '12-10 19:00'),
+    );
+    expect((await issues()).map((i) => [i.action, i.reason])).toEqual([
+      ['unknown', 'NO_ACTION'], ['unknown', 'WRONG_PIN'], ['unknown', 'NO_ACTION'], ['unknown', 'NO_ACTION'],
+    ]);
+    expect(await entries()).toMatchObject([{ clockOut: null }]);
+  });
+
+  it('need the action when approved, which is then stored', async () => {
+    const [i, o] = [await saved('unknown', '12-10 09:00'), await saved('unknown', '12-10 12:00')];
+    await sync(i, o);
+    for (const body of [undefined, {}, { action: 'unknown' }, { action: null }]) {
+      expectError(await decide(i.id, 'approve', body), 400, 'VALIDATION_ERROR');
+    }
+    expectError(await decide(o.id, 'approve', { action: 'out' }), 409, 'PUNCH_CONFLICT');
+    expect((await issues()).map((x) => [x.action, x.status])).toEqual(Array(2).fill(['unknown', 'open']));
+    expect((await decide(i.id, 'approve', { action: 'in' })).status).toBe(204);
+    expect((await decide(o.id, 'approve', { action: 'out' })).status).toBe(204);
+    expect((await issues()).map((x) => [x.action, x.reason])).toEqual([['in', 'NO_ACTION'], ['out', 'NO_ACTION']]);
+    expect((await timesheet()).totalMinutes).toBe(180);
+    expect((await online({ id: i.id })).body).toEqual({ staffName: 'ana', action: 'in', at: i.punchedAt });
+  });
+
+  it('the action is ignored for a punch that has one, and rejecting needs none', async () => {
+    const [i, u] = [await saved('in', '12-10 09:00', { pin: '9999' }), await saved('unknown', '12-10 12:00')];
+    await sync(i, u);
+    expect((await decide(i.id, 'approve', { action: 'nonsense' })).status).toBe(204);
+    expect(await entries()).toMatchObject([{ clockIn: at('12-10 09:00'), clockOut: null }]);
+    expect((await decide(u.id, 'reject')).status).toBe(204);
+  });
+});
+
+describe('no overlapping hours', () => {
+  const spans = async () => (await entries()).map((e) => [e.clockIn, e.clockOut]);
+  const day = [[at('12-10 09:00'), at('12-10 12:00')], [at('12-10 13:00'), at('12-10 17:00')]];
+  const four = () =>
+    Promise.all([
+      saved('in', '12-10 09:00'), saved('out', '12-10 12:00'), saved('in', '12-10 13:00'), saved('out', '12-10 17:00'),
+    ]);
+  async function expectNoOverlap(note: string) {
+    const all = await entries();
+    all.slice(1).forEach((e, i) => {
+      expect(all[i].clockOut, note).not.toBeNull();
+      expect(all[i].clockOut!.getTime(), note).toBeLessThanOrEqual(e.clockIn.getTime());
+    });
+  }
+  async function clear() {
+    await prisma.kioskPunch.deleteMany();
+    await prisma.timeEntry.deleteMany();
+  }
+
+  it('four punches in one request, in any order', async () => {
+    const p = await four();
+    const orders = p.flatMap((a) =>
+      p.flatMap((b) => p.flatMap((c) => p.filter((d) => new Set([a, b, c, d]).size === 4).map((d) => [a, b, c, d]))),
+    );
+    expect(orders).toHaveLength(24);
+    for (const order of orders) {
+      await clear();
+      await sync(...order);
+      expect(await spans()).toEqual(day);
+    }
+    expect(await issues()).toEqual([]);
+  });
+
+  // On the day itself, and two days later when open entries are already due to be closed.
+  it.each(['12-10 18:00', '12-12 10:00'])('four punches split over two requests in every way, at %s', async (now) => {
+    setNow(now);
+    owner = await loginToken('owner@test.com');
+    const p = await four();
+    for (let mask = 0; mask < 16; mask++) {
+      await clear();
+      await sync(...p.filter((_, i) => mask & (1 << i)));
+      await expectNoOverlap(`first request of ${mask}`);
+      await sync(...p.filter((_, i) => !(mask & (1 << i))));
+      await expectNoOverlap(`both requests of ${mask}`);
+      const held = await issues();
+      if ([0, 3, 12, 15].includes(mask)) expect([held, await spans()], `${mask}`).toEqual([[], day]);
+      // Whatever the owner then approves, nothing overlaps.
+      for (const { id } of [...held, ...held]) {
+        const { status } = await decide(id, 'approve');
+        expect([204, 409]).toContain(status);
+        await expectNoOverlap(`approvals of ${mask}`);
+      }
+    }
+  });
+
+  it('holds an earlier in without its out, and approving it approves the held out as well', async () => {
+    await sync(await saved('in', '12-10 13:00'));
+    const [i, o] = [await saved('in', '12-10 09:00'), await saved('out', '12-10 13:00')];
+    await sync(i);
+    expect(await reasons()).toEqual(['OVERLAP']);
+    expectError(await decide(i.id, 'approve'), 409, 'PUNCH_CONFLICT');
+    expect(await issues()).toMatchObject([{ status: 'open' }]);
+    expect(await entries()).toHaveLength(1);
+
+    await sync(o); // no entry to close
+    expect(await reasons()).toEqual(['OVERLAP', 'UNMATCHED']);
+    expect((await decide(i.id, 'approve')).status).toBe(204);
+    expect((await issues()).map((x) => x.status)).toEqual(['approved', 'approved']);
+    expect(await spans()).toEqual([[at('12-10 09:00'), at('12-10 13:00')], [at('12-10 13:00'), null]]); // may touch
+  });
+
+  it('an out that ends after the next entry starts, has a wrong PIN or is of someone else does not count', async () => {
+    const ben = await staff('ben');
+    await sync(await saved('in', '12-10 13:00'), await saved('out', '12-10 17:00'));
+    await sync(
+      await saved('in', '12-10 09:00'),
+      await saved('out', '12-10 10:00', { pin: '9999' }),
+      await saved('out', '12-10 11:00', { staffId: ben.id }),
+      await saved('out', '12-10 13:01'),
+    );
+    expect(await reasons()).toEqual(['OVERLAP', 'WRONG_PIN', 'UNMATCHED', 'UNMATCHED']);
+    expect(await spans()).toEqual([day[1]]);
+  });
+
+  it('an earlier pair that cannot be stored stays on the tablet as a whole', async () => {
+    await sync(await saved('in', '12-10 13:00'));
+    const pair = [await saved('in', '12-10 09:00'), await saved('out', '12-10 12:00')];
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER fail_one BEFORE INSERT ON kiosk_punches WHEN NEW.id = '${pair[1].id}' BEGIN SELECT RAISE(ABORT, 'disk'); END`,
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await sendSync(pair)).body).toEqual({ received: [] });
+    } finally {
+      await prisma.$executeRawUnsafe('DROP TRIGGER fail_one');
+    }
+    expect((await asOwner('get', '/devices')).body[0].pendingCount).toBe(2);
+    expect(await entries()).toHaveLength(1);
+    await sync(...pair);
+    expect(await spans()).toEqual([day[0], [at('12-10 13:00'), null]]);
+    expect(await issues()).toEqual([]);
+  });
+
+  it('a late out never extends an automatically closed entry over a later one', async () => {
+    await shift('12-08 22:00', '12-09 06:00');
+    await sync(await saved('in', '12-08 22:00')); // closed at 06:00, a real out may come until 07:00
+    await sync(await saved('in', '12-09 06:30'), await saved('out', '12-09 06:40'));
+    await sync(await saved('out', '12-09 06:50'));
+    expect(await reasons()).toEqual(['OVERLAP']);
+    await expectNoOverlap('late out');
+  });
+
+  it('an open entry left before a later one by an older release is closed where that one starts', async () => {
+    await prisma.timeEntry.createMany({
+      data: [
+        { userId: ana.id, clockIn: at('12-10 09:00') },
+        { userId: ana.id, clockIn: at('12-10 13:00'), clockOut: at('12-10 17:00') },
+      ],
+    });
+    expect((await online({})).body.action).toBe('in');
+    expect(await entries()).toMatchObject([
+      { clockOut: at('12-10 13:00'), autoClosed: true },
+      { clockOut: at('12-10 17:00'), autoClosed: false },
+      { clockIn: at('12-10 18:00'), clockOut: null },
+    ]);
+  });
+
+  it('an online in just after a synced out from a fast tablet clock starts where that ended', async () => {
+    await sync(await saved('in', '12-10 17:00'), await saved('out', '12-10 18:03'));
+    expect((await online({})).body.action).toBe('in');
+    expect((await entries())[1].clockIn).toEqual(at('12-10 18:03'));
+    await expectNoOverlap('online');
   });
 });

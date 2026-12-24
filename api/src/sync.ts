@@ -1,4 +1,3 @@
-import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from './db';
 import { planPunch } from './applyPunch';
@@ -8,7 +7,14 @@ import { decryptPin } from './pinKey';
 import { runExclusive } from './queue';
 import { isoDateTime, punchId } from './validation';
 
-export type HeldReason = 'WRONG_PIN' | 'UNMATCHED' | 'STAFF_INACTIVE' | 'FUTURE_TIME' | 'UNKNOWN_KEY';
+export type HeldReason =
+  | 'WRONG_PIN'
+  | 'NO_ACTION'
+  | 'UNMATCHED'
+  | 'OVERLAP'
+  | 'STAFF_INACTIVE'
+  | 'FUTURE_TIME'
+  | 'UNKNOWN_KEY';
 
 export const syncSchema = z.object({
   sentAt: isoDateTime,
@@ -20,7 +26,7 @@ export const syncSchema = z.object({
 const savedPunchSchema = z.object({
   id: punchId,
   staffId: z.string().min(1),
-  action: z.enum(['in', 'out']),
+  action: z.enum(['in', 'out', 'unknown']),
   punchedAt: isoDateTime,
   // Any string will do: a bad one is held for the owner instead of staying on the tablet.
   pinKeyId: z.string(),
@@ -41,6 +47,16 @@ function pinChecker() {
 
 /** Why the punch must be held whatever the entries look like, or null. */
 async function reasonToHold(
+  punch: SavedPunch,
+  receivedAt: Date,
+  checkPin: ReturnType<typeof pinChecker>,
+): Promise<HeldReason | null> {
+  const reason = await failedCheck(punch, receivedAt, checkPin);
+  // The contract gives an unanswered punch only these two reasons.
+  return punch.action === 'unknown' && reason !== 'WRONG_PIN' ? 'NO_ACTION' : reason;
+}
+
+async function failedCheck(
   punch: SavedPunch,
   receivedAt: Date,
   checkPin: ReturnType<typeof pinChecker>,
@@ -67,34 +83,57 @@ export function syncPunches(
   return runExclusive(async () => {
     const checkPin = pinChecker();
     const received = new Set<string>();
+    const valid = punches
+      .map((p) => savedPunchSchema.safeParse(p))
+      .flatMap((r) => (r.success ? [{ ...r.data, sentId: r.data.id, id: r.data.id.toLowerCase() }] : []))
+      .sort((a, b) => a.punchedAt.getTime() - b.punchedAt.getTime());
+    let kept = punches.length - valid.length;
+    // Clock-outs whose clock-in needed them but could not be saved: both stay on the tablet.
+    const stuck = new Set<string>();
+
+    const toRecord = ({ id, staffId, action, punchedAt }: SavedPunch) => ({
+      id, staffId, action, punchedAt, receivedAt, deviceId,
+      flags: flagsFor(punchedAt, sentAt, receivedAt).join(','),
+    });
+    const isKnown = async (id: string) => (await prisma.kioskPunch.count({ where: { id } })) > 0;
+
+    /** The first clock-out in this request that could close an entry of that person. */
+    async function findOut(staffId: string, after: Date, until: Date) {
+      for (const p of valid) {
+        if (p.staffId !== staffId || p.action !== 'out' || p.punchedAt <= after || p.punchedAt > until) continue;
+        if (!(await isKnown(p.id)) && !(await reasonToHold(p, receivedAt, checkPin))) return toRecord(p);
+      }
+      return null;
+    }
 
     /** True once the punch is in the database, applied or held. */
     async function store(punch: SavedPunch): Promise<boolean> {
-      const id = punch.id.toLowerCase();
-      const known = await prisma.kioskPunch.findUnique({ where: { id } });
+      const known = await prisma.kioskPunch.findUnique({ where: { id: punch.id } });
       // An id reused for someone else is a different punch: not stored, so not received.
       if (known) return known.staffId === punch.staffId;
 
-      const { staffId, action, punchedAt } = punch;
-      const flags = flagsFor(punchedAt, sentAt, receivedAt).join(',');
-      const record = { id, staffId, action, punchedAt, receivedAt, deviceId, flags };
-      let reason = await reasonToHold(punch, receivedAt, checkPin);
-      const write = reason ? null : await planPunch(record);
-      if (!reason && !write) reason = 'UNMATCHED';
-      const save = prisma.kioskPunch.create({ data: { ...record, reason, status: write ? 'applied' : 'open' } });
-      const writes: Prisma.PrismaPromise<unknown>[] = write ? [write(), save] : [save];
-      await prisma.$transaction(writes);
+      const record = toRecord(punch);
+      const reason = await reasonToHold(punch, receivedAt, checkPin);
+      const plan = reason
+        ? { held: reason }
+        : await planPunch(record, (after, until) => findOut(punch.staffId, after, until));
+      if ('held' in plan) {
+        await prisma.kioskPunch.create({ data: { ...record, reason: plan.held, status: 'open' } });
+        return true;
+      }
+      const out = plan.pairedOut;
+      if (out) stuck.add(out.id);
+      await prisma.$transaction([
+        plan.write(),
+        ...[record, ...(out ? [out] : [])].map((r) => prisma.kioskPunch.create({ data: { ...r, status: 'applied' } })),
+      ]);
+      if (out) stuck.delete(out.id); // saved: its own turn finds it known
       return true;
     }
 
-    const valid = punches
-      .map((p) => savedPunchSchema.safeParse(p))
-      .flatMap((r) => (r.success ? [r.data] : []))
-      .sort((a, b) => a.punchedAt.getTime() - b.punchedAt.getTime());
-    let kept = punches.length - valid.length;
     for (const punch of valid) {
       try {
-        if (await store(punch)) received.add(punch.id);
+        if (!stuck.has(punch.id) && (await store(punch))) received.add(punch.sentId);
         else kept++;
       } catch (err) {
         kept++;

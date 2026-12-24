@@ -51,3 +51,20 @@ it('the offline kiosk migration keeps every record and the one-open-entry index'
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+it('the shift alerts migration only adds its table', () => {
+  const sql = readFileSync(path.join(dir, '20261226000000_shift_alerts', 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < '20261226').sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    const objects = () => db.prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name <> 'shift_alerts' ORDER BY name").all();
+    const before = objects();
+    expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(objects()).toEqual(before);
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});

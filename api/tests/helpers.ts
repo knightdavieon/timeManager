@@ -6,6 +6,7 @@ import { hashPassword } from '../src/auth';
 export const app = createApp();
 
 export async function resetDb() {
+  await prisma.shiftAlert.deleteMany();
   await prisma.timeEntry.deleteMany();
   await prisma.pinFailure.deleteMany();
   await prisma.kioskPunch.deleteMany();

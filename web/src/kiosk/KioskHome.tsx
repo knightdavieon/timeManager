@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult, type WhoIsIn } from '../api';
+import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult, type SavedAction, type WhoIsIn } from '../api';
 import { Brand } from '../branding/Logo';
 import { formatManilaDateTime } from '../time';
 import { isDeviceError, kioskErrorMessage } from './errors';
 import { kioskCache, type CacheItem } from './kioskCache';
 import { PIN_IDLE_MS, PinPad } from './PinPad';
-import { savePunch, submitPunch, type PunchDraft } from './submitPunch';
+import { punchStore } from './punchStore';
+import { submitPunch } from './submitPunch';
 import { SyncStatus } from './SyncStatus';
 import { useAppInstall, useStorageRefused } from './useAppInstall';
 import { useSync } from './useSync';
 
 /** How long the punch result stays up before the next person's turn. */
 export const RESULT_MS = 8_000;
-/** How long to wait for "in or out?" before saying the punch was not saved. */
+/** How long to wait for "in or out?" before leaving the punch for the owner to check. */
 export const ASK_MS = 60_000;
 /** Keeps the names and PIN key fresh, so they are ready when the connection drops. */
 const REFRESH_MS = 10 * 60_000;
@@ -22,10 +23,10 @@ type Step =
   /** Without a connection: asked before the PIN. */
   | { view: 'action'; staff: KioskStaff }
   | { view: 'pin'; staff: KioskStaff; action?: PunchAction }
-  /** The online try failed: asked after the PIN, so the punch can be saved. */
-  | { view: 'ask'; staff: KioskStaff; draft: PunchDraft }
+  /** The online try failed: the punch is saved as "unknown", and the answer fills in the action. */
+  | { view: 'ask'; staff: KioskStaff }
   | { view: 'result'; result: PunchResult; asked?: PunchAction }
-  | { view: 'saved'; staff: KioskStaff; action: PunchAction; punchedAt: string };
+  | { view: 'saved'; staff: KioskStaff; action: SavedAction; punchedAt: string };
 
 interface Props {
   api: Api;
@@ -90,7 +91,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   /** From Enter until the punch is confirmed, saved, refused or reported as not saved. */
   const inFlight = useRef(false);
   /** The punch waiting for "in or out?". Taken once, so a double tap cannot answer twice. */
-  const held = useRef<PunchDraft | null>(null);
+  const held = useRef<{ id: string; punchedAt: string } | null>(null);
   const mounted = useRef(true);
   /** The device was refused while a punch was being made. Dealt with once that punch is safe. */
   const refused = useRef<unknown>(null);
@@ -182,11 +183,14 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   }
 
   /** Shows a punch as saved, or says plainly that it was not. Returns the same for the pairing screen. */
-  async function showKept(person: KioskStaff, punchedAt: string, savedAs: PunchAction | null): Promise<string> {
+  async function showKept(person: KioskStaff, punchedAt: string, savedAs: SavedAction | null): Promise<string> {
     // First, so the result never appears next to an old count.
     await link.recount();
     if (savedAs) {
       setStep({ view: 'saved', staff: person, action: savedAs, punchedAt });
+      if (savedAs === 'unknown') {
+        return `The punch for ${person.name} is saved without In or Out. The owner can check it after this tablet is paired again.`;
+      }
       return `The punch for ${person.name} is saved and will be checked after this tablet is paired again.`;
     }
     const note = notSaved(person.name, punchedAt);
@@ -211,8 +215,9 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
       } else {
         refused.current ??= outcome.deviceError ?? null;
         if (outcome.kind === 'ask') {
-          held.current = outcome.draft;
-          setStep({ view: 'ask', staff: person, draft: outcome.draft });
+          held.current = outcome;
+          setStep({ view: 'ask', staff: person });
+          void link.recount();
           setBusy(false);
           return; // Still in flight until `answer`.
         }
@@ -228,14 +233,15 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
     release(note);
   }
 
-  /** Saves the held punch. Null when nobody answered: it cannot be saved without an action. */
+  /** Fills in the action of the held punch. Null when nobody answered: it stays saved as "unknown". */
   async function answer(person: KioskStaff, action: PunchAction | null) {
-    const draft = held.current;
-    if (!draft) return;
+    const asked = held.current;
+    if (!asked) return;
     held.current = null;
     setBusy(true);
-    const saved = action !== null && (await savePunch(draft, action));
-    release(await showKept(person, draft.punchedAt, saved ? action : null));
+    const known = action !== null && (await punchStore.setAction(asked.id, action).catch(() => false));
+    link.hold(null);
+    release(await showKept(person, asked.punchedAt, known ? action : 'unknown'));
   }
 
   /** When the list says this person is in. Unknown if two people share the name, as the list has names only. */
@@ -320,7 +326,8 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
           <section className="card pin-card">
             <h1>{step.staff.name}, were you clocking in or out?</h1>
             <p className="notice" role="alert">
-              The server did not confirm your punch, and it is not saved yet. Tap one to save it on this tablet.
+              The server did not confirm your punch, so it is saved on this tablet. Tap one to finish it. Without an
+              answer, the owner will have to check it.
             </p>
             <ActionChoice disabled={busy} onChoose={(action) => void answer(step.staff, action)} />
           </section>
@@ -349,11 +356,16 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
           <section className="card punch-result punch-saved">
             <div role="status">
               <h1>{step.staff.name}</h1>
-              <p className="punch-action">{VERB[step.action]} saved on this tablet</p>
+              <p className="punch-action">
+                {step.action === 'unknown'
+                  ? 'Punch saved for the owner to check'
+                  : `${VERB[step.action]} saved on this tablet`}
+              </p>
               <p>{formatManilaDateTime(step.punchedAt)} (Manila, by this tablet’s clock)</p>
               <p className="notice">
-                Not checked yet. Your PIN and this punch will be checked when the tablet reaches the server. You do not
-                need to punch again.
+                {step.action === 'unknown'
+                  ? 'In or Out was not recorded. Tell the owner which one it was. You do not need to punch again.'
+                  : 'Not checked yet. Your PIN and this punch will be checked when the tablet reaches the server. You do not need to punch again.'}
               </p>
             </div>
             <button type="button" className="primary" onClick={showNames}>

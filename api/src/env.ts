@@ -18,8 +18,15 @@ export function checkJwtSecret(secret: string | undefined, nodeEnv: string | und
   return secret;
 }
 
+/** Telegram settings for clock-out alerts, or null (alerts off) if either one is unset. */
+export function parseTelegram(token: string | undefined, chatIds: string | undefined) {
+  const ids = [...new Set((chatIds ?? '').split(',').map((id) => id.trim()).filter(Boolean))];
+  return token?.trim() && ids.length ? { token: token.trim(), chatIds: ids } : null;
+}
+
 export const env = {
   jwtSecret: checkJwtSecret(process.env.JWT_SECRET, process.env.NODE_ENV),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '12h',
   port: Number(process.env.PORT ?? 3000),
+  telegram: parseTelegram(process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_CHAT_IDS),
 };
