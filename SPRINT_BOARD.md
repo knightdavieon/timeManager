@@ -2,12 +2,12 @@
 Current batch: 6 (Milestone 1, offline kiosk)
 
 ## To do
-- [ ] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
-- [ ] F11 (frontend) Installable offline kiosk with saved punches
-- [ ] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
 
 ## In progress
 ## Review
+- [ ] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
+- [ ] F11 (frontend) Installable offline kiosk with saved punches
+- [ ] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
 
 ## Done
 - [x] B9 (backend) Bulk shifts: add, copy week, change times, delete, with preview
