@@ -5,6 +5,9 @@ export const isoDateTime = z.iso
   .datetime({ offset: true, error: 'must be an ISO 8601 date-time with Z or an offset' })
   .transform((s) => new Date(s));
 
+/** A punch id made by the tablet. */
+export const punchId = z.guid('must be a UUID');
+
 /** An empty note is stored as no note. */
 export const shiftNote = z.string().trim().max(500).nullish().transform((n) => (n === '' ? null : n));
 

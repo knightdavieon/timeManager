@@ -2,9 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { requireDevice } from '../middleware/device';
+import { getPinKey } from '../pinKey';
 import { punch } from '../punch';
+import { syncPunches, syncSchema } from '../sync';
+import { punchId } from '../validation';
 
-const punchSchema = z.object({ staffId: z.string().min(1), pin: z.string() });
+const punchSchema = z.object({ staffId: z.string().min(1), pin: z.string(), id: punchId.optional() });
 
 export const kioskRouter = Router();
 
@@ -39,8 +42,25 @@ kioskRouter.get('/kiosk/who-is-in', async (_req, res, next) => {
 
 kioskRouter.post('/kiosk/punch', async (req, res, next) => {
   try {
-    const { staffId, pin } = punchSchema.parse(req.body);
-    res.json(await punch(req.device!.id, staffId, pin));
+    const { staffId, pin, id } = punchSchema.parse(req.body);
+    res.json(await punch(req.device!.id, staffId, pin, id?.toLowerCase()));
+  } catch (err) {
+    next(err);
+  }
+});
+
+kioskRouter.get('/kiosk/config', async (_req, res, next) => {
+  try {
+    res.json({ pinKey: await getPinKey(), serverTime: new Date() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+kioskRouter.post('/kiosk/punches/sync', async (req, res, next) => {
+  try {
+    const receivedAt = new Date(); // taken here, so waiting in the queue does not count
+    res.json(await syncPunches(req.device!.id, syncSchema.parse(req.body), receivedAt));
   } catch (err) {
     next(err);
   }

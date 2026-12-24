@@ -1,0 +1,53 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { it, expect } from 'vitest';
+
+const dir = path.join(__dirname, '..', 'prisma', 'migrations');
+const OFFLINE = '20261225000000_offline_kiosk';
+
+it('the offline kiosk migration keeps every record and the one-open-entry index', () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'tm-migration-'));
+  const db = new DatabaseSync(path.join(tmp, 'old.db'));
+  try {
+    const apply = (name: string) => db.exec(readFileSync(path.join(dir, name, 'migration.sql'), 'utf8'));
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < OFFLINE).sort();
+    expect(older).toHaveLength(4);
+    older.forEach(apply);
+
+    db.exec(`
+      INSERT INTO users (id, name, email, passwordHash, pinHash, updatedAt) VALUES ('u1', 'Ana', 'a@t.com', 'h', 'p', 1), ('u2', 'Ben', 'b@t.com', 'h', NULL, 1);
+      INSERT INTO shifts (id, staffId, start, "end", note) VALUES ('s1', 'u1', 1000, 2000, 'Bar');
+      INSERT INTO devices (id, name, tokenHash, lastSeenAt) VALUES ('d1', 'Tablet', 'hash', 5);
+      INSERT INTO pairing_codes (id, codeHash, expiresAt) VALUES ('c1', 'code', 9);
+      INSERT INTO pin_failures (id, deviceId, at) VALUES ('f1', 'd1', 7);
+      INSERT INTO logos (id, contentType, data, updatedAt) VALUES ('logo', 'image/png', x'0102', 3);
+      INSERT INTO time_entries (id, userId, clockIn, clockOut, deviceId, autoClosed) VALUES
+        ('e1', 'u1', 1000, 2000, 'd1', 0), ('e2', 'u1', 3000, 4000, NULL, 1), ('e3', 'u1', 5000, NULL, 'd1', 0);
+    `);
+    const tables = ['users', 'shifts', 'devices', 'pairing_codes', 'pin_failures', 'logos', 'time_entries'];
+    const read = () => tables.map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY id`).all());
+    const before = read();
+    apply(OFFLINE);
+
+    // Every old column is unchanged; the only new ones are these, empty.
+    const after = read();
+    const entryExtras = { clockInReceivedAt: null, clockOutReceivedAt: null, flags: '', autoCloseDueAt: null };
+    const deviceExtras = { lastSyncAt: null, pendingCount: 0 };
+    tables.forEach((t, i) => {
+      const extras = t === 'time_entries' ? entryExtras : t === 'devices' ? deviceExtras : {};
+      expect(after[i], t).toEqual(before[i].map((row) => ({ ...row, ...extras })));
+    });
+
+    // Written as v0.9.0 does, without the new columns.
+    const insert = (id: string, user: string) =>
+      db.exec(`INSERT INTO time_entries (id, userId, clockIn) VALUES ('${id}', '${user}', 6000)`);
+    expect(() => insert('e4', 'u1')).toThrow(/UNIQUE/);
+    insert('e5', 'u2');
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  } finally {
+    db.close();
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});

@@ -5,6 +5,7 @@ import { authRouter } from './routes/auth';
 import { staffRouter } from './routes/staff';
 import { devicesRouter } from './routes/devices';
 import { kioskRouter } from './routes/kiosk';
+import { punchIssuesRouter } from './routes/punchIssues';
 import { meRouter } from './routes/me';
 import { shiftsRouter } from './routes/shifts';
 import { timesheetRouter } from './routes/timesheet';
@@ -22,6 +23,7 @@ export function createApp() {
   api.use(staffRouter);
   api.use(devicesRouter);
   api.use(kioskRouter);
+  api.use(punchIssuesRouter);
   api.use(meRouter);
   api.use(shiftsRouter);
   api.use(timesheetRouter);

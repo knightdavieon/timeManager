@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { TimeEntry } from '@prisma/client';
 import { prisma } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { toTimeEntryDto } from '../serialize';
+import { toTimeEntryDtos } from '../late';
 import { overlapsRange, staffRangeSchema } from '../validation';
 
 /**
@@ -39,11 +39,12 @@ timesheetRouter.get('/timesheet', requireAuth, requireRole('owner'), async (req,
       orderBy: { name: 'asc' },
       include: { timeEntries: { where: inQueryRange, orderBy: { clockIn: 'asc' } } },
     });
+    const entries = await toTimeEntryDtos(staff.flatMap((s) => s.timeEntries));
     res.json(
       staff.map((s) => ({
         staffId: s.id,
         name: s.name,
-        entries: s.timeEntries.map(toTimeEntryDto),
+        entries: entries.filter((e) => e.userId === s.id),
         totalMinutes: totalMinutes(s.timeEntries, query),
       })),
     );

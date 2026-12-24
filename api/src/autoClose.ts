@@ -7,7 +7,9 @@ const OVERNIGHT_GRACE_MS = 60 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
 /** When an open entry is due to be closed, and the clock-out time it then gets. */
-async function closingRule(entry: TimeEntry): Promise<{ dueAt: Date; clockOut: Date }> {
+export async function closingRule(
+  entry: Pick<TimeEntry, 'userId' | 'clockIn'>,
+): Promise<{ dueAt: Date; clockOut: Date }> {
   const midnight = nextManilaMidnight(entry.clockIn);
   // An overnight shift this entry can belong to: not over at clock-in, and started before the
   // entry's first midnight. Earliest first, so a late arrival gets the shift already under way.
@@ -34,7 +36,7 @@ export async function closeDueEntries(now: Date, userId?: string): Promise<numbe
     // Still-open check in the update itself, so a real clock-out is never overwritten.
     const { count } = await prisma.timeEntry.updateMany({
       where: { id: entry.id, clockOut: null },
-      data: { clockOut, autoClosed: true },
+      data: { clockOut, autoClosed: true, autoCloseDueAt: dueAt },
     });
     closed += count;
   }

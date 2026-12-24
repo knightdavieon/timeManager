@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from './db';
 import { pinSchema, verifyPassword } from './auth';
 import { ApiError } from './errors';
@@ -16,12 +17,30 @@ export interface PunchResult {
 /**
  * Punches run one at a time. Otherwise parallel requests could all pass the
  * lockout check before any failure is recorded, or toggle the same entry twice.
+ * `id` (lower case) makes the punch safe to repeat.
  */
-export function punch(deviceId: string, staffId: string, pin: string): Promise<PunchResult> {
-  return runExclusive(() => doPunch(deviceId, staffId, pin));
+export function punch(deviceId: string, staffId: string, pin: string, id?: string): Promise<PunchResult> {
+  return runExclusive(() => doPunch(deviceId, staffId, pin, id));
 }
 
-async function doPunch(deviceId: string, staffId: string, pin: string): Promise<PunchResult> {
+/** The result of a punch that was already stored under this id, or null. */
+async function earlierResult(id: string, staffId: string): Promise<PunchResult | null> {
+  const punch = await prisma.kioskPunch.findUnique({ where: { id } });
+  if (!punch) return null;
+  if (punch.staffId !== staffId) throw new ApiError(400, 'VALIDATION_ERROR', 'id: already used for someone else');
+  if (punch.status !== 'applied' && punch.status !== 'approved') {
+    // It arrived by sync and was held, so there is no clock-in or clock-out to report.
+    throw new ApiError(400, 'VALIDATION_ERROR', 'id: already received and kept for the owner to review');
+  }
+  const staff = await prisma.user.findUniqueOrThrow({ where: { id: staffId } });
+  return { staffName: staff.name, action: punch.action as 'in' | 'out', at: punch.punchedAt };
+}
+
+async function doPunch(deviceId: string, staffId: string, pin: string, id?: string): Promise<PunchResult> {
+  // Before the lockout and PIN checks: this punch already counted, so a repeat must not fail.
+  const earlier = id && (await earlierResult(id, staffId));
+  if (earlier) return earlier;
+
   const windowStart = new Date(Date.now() - PIN_FAILURE_WINDOW_MS);
   await prisma.pinFailure.deleteMany({ where: { deviceId, at: { lte: windowStart } } });
   if ((await prisma.pinFailure.count({ where: { deviceId } })) >= MAX_PIN_FAILURES) {
@@ -43,10 +62,20 @@ async function doPunch(deviceId: string, staffId: string, pin: string): Promise<
   // An entry that is already due must not be mistaken for the current one.
   await closeDueEntries(at, staff.id);
   const open = await prisma.timeEntry.findFirst({ where: { userId: staff.id, clockOut: null } });
-  if (open) {
-    await prisma.timeEntry.update({ where: { id: open.id }, data: { clockOut: at } });
-  } else {
-    await prisma.timeEntry.create({ data: { userId: staff.id, clockIn: at, deviceId } });
+  const action = open ? 'out' : 'in';
+  const writes: Prisma.PrismaPromise<unknown>[] = [
+    open
+      ? prisma.timeEntry.update({
+          where: { id: open.id },
+          // A synced clock-in from a slightly fast tablet can be just ahead of the server's time.
+          data: { clockOut: at < open.clockIn ? open.clockIn : at, clockOutReceivedAt: at },
+        })
+      : prisma.timeEntry.create({ data: { userId: staff.id, clockIn: at, clockInReceivedAt: at, deviceId } }),
+  ];
+  if (id) {
+    const record = { id, staffId, action, punchedAt: at, receivedAt: at, deviceId, status: 'applied' };
+    writes.push(prisma.kioskPunch.create({ data: record }));
   }
-  return { staffName: staff.name, action: open ? 'out' : 'in', at };
+  await prisma.$transaction(writes);
+  return { staffName: staff.name, action, at };
 }

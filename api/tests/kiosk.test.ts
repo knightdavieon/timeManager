@@ -113,8 +113,10 @@ describe('device management', () => {
     const res = await asOwner('get', '/devices');
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(1);
-    expect(Object.keys(res.body[0]).sort()).toEqual(['createdAt', 'id', 'lastSeenAt', 'name', 'revoked']);
-    expect(res.body[0]).toMatchObject({ name: 'Bar', revoked: false });
+    expect(Object.keys(res.body[0]).sort()).toEqual([
+      'createdAt', 'id', 'lastSeenAt', 'lastSyncAt', 'name', 'pendingCount', 'revoked',
+    ]);
+    expect(res.body[0]).toMatchObject({ name: 'Bar', revoked: false, lastSyncAt: null, pendingCount: 0 });
   });
 
   it('revoked devices get DEVICE_REVOKED everywhere', async () => {
