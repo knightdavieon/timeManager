@@ -1,9 +1,20 @@
 # Changelog
 
 ## 1.0.0 (not released)
-Nothing shipped yet for Milestone 1.
+Built, waiting for the owner to merge and test:
+- Offline kiosk: installable, saves punches without internet and sends them later
+- Punch issues page for owners; late, sync gap and wrong-clock marks
+- Devices page shows last sync and unsynced count
 
-Rollback steps, including the database, are written here before release.
+### Rolling back to v0.9.0
+1. Make sure every tablet shows nothing unsynced, and decide open punch issues.
+2. Stop the app and copy the database file.
+3. `git checkout v0.9.0`, then install, `npx prisma generate`, build and start as usual.
+4. Keep the current database. The update only adds tables and columns, so v0.9.0 runs on it.
+5. Never clear the tablet's browser data while it has unsynced punches.
+
+A tablet may keep showing the newer kiosk screen from its stored copy. It can still clock in
+and out online, but cannot sync saved punches until you update again. Details: `api/README.md`.
 
 ## Before 1.0.0 (prototype, merged to main)
 - Owner, staff and kiosk screens; login and staff management
