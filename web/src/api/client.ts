@@ -13,6 +13,7 @@ import type {
   LogoType,
   PairingCode,
   PinKey,
+  PunchAction,
   PunchIssue,
   PunchResult,
   Shift,
@@ -89,7 +90,9 @@ export function createApi(
 
     // Saved punches that could not be applied (owner)
     listPunchIssues: () => user<PunchIssue[]>('GET', '/punch-issues'),
-    approvePunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/approve`),
+    /** `action` is needed only when the punch's own action is "unknown". */
+    approvePunchIssue: (id: string, action?: PunchAction) =>
+      user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/approve`, action && { action }),
     rejectPunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/reject`),
 
     // Kiosk

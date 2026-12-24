@@ -48,6 +48,9 @@ export type SyncFlag = 'SYNC_GAP' | 'CLOCK_WRONG';
 
 export type PunchAction = 'in' | 'out';
 
+/** "unknown": the punch was saved, but nobody answered In or Out. */
+export type SavedAction = PunchAction | 'unknown';
+
 export interface Shift {
   id: string;
   staffId: string;
@@ -156,7 +159,7 @@ export interface KioskConfig {
 export interface SavedPunch {
   id: string;
   staffId: string;
-  action: PunchAction;
+  action: SavedAction;
   punchedAt: string;
   pinKeyId: string;
   encryptedPin: string;
@@ -169,13 +172,20 @@ export interface SyncInput {
   punches: SavedPunch[];
 }
 
-export type PunchIssueReason = 'WRONG_PIN' | 'UNMATCHED' | 'STAFF_INACTIVE' | 'FUTURE_TIME' | 'UNKNOWN_KEY';
+export type PunchIssueReason =
+  | 'WRONG_PIN'
+  | 'UNMATCHED'
+  | 'STAFF_INACTIVE'
+  | 'FUTURE_TIME'
+  | 'UNKNOWN_KEY'
+  | 'NO_ACTION'
+  | 'OVERLAP';
 
 export interface PunchIssue {
   id: string;
   staffId: string;
   staffName: string;
-  action: PunchAction;
+  action: SavedAction;
   punchedAt: string;
   receivedAt: string;
   deviceId: string;

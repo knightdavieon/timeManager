@@ -110,7 +110,8 @@ describe('punching without a connection', () => {
     const { bodies } = openKiosk((req) => (req.path === '/kiosk/punch' ? fail() : undefined));
     await makePunch();
     expect(await screen.findByRole('heading', { name: 'Sam Staff, were you clocking in or out?' })).toBeInTheDocument();
-    expect(await punchStore.count()).toBe(0);
+    const [unanswered] = await punchStore.list();
+    expect(unanswered.action).toBe('unknown');
     const enteredBy = Date.now();
     await new Promise((r) => setTimeout(r, 20));
     fireEvent.click(button('Clock out'));
@@ -120,7 +121,7 @@ describe('punching without a connection', () => {
     expect(Date.parse((await punchStore.list())[0].punchedAt)).toBeLessThanOrEqual(enteredBy);
     expect(JSON.stringify({ ...localStorage, 'tm.kiosk.pinKey': '', 'tm.kiosk.syncedAt': '' })).not.toContain(PIN);
     const [punch] = await punchStore.list();
-    expect(punch.action).toBe('out');
+    expect(punch).toEqual({ ...unanswered, action: 'out' });
     expect(bodies<{ id: string }>('/kiosk/punch').map((b) => b.id)).toEqual([punch.id]);
   });
 
@@ -167,15 +168,54 @@ describe('punching without a connection', () => {
     expect(screen.queryByRole('button', { name: 'Clock in' })).not.toBeInTheDocument();
   });
 
-  it('says the punch was not saved when nobody answers In or Out', async () => {
+  it('keeps the punch for the owner to check when nobody answers In or Out', async () => {
     const timers = vi.spyOn(globalThis, 'setTimeout');
     openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
     await makePunch();
     await screen.findByRole('heading', { name: /were you clocking in or out/ });
     const giveUp = timers.mock.calls.filter(([, ms]) => ms === ASK_MS).at(-1)![0] as () => void;
     act(() => giveUp());
-    expect(await screen.findByText(/The punch for Sam Staff was NOT saved/)).toBeInTheDocument();
-    expect(await punchStore.count()).toBe(0);
+    expect(await screen.findByText('Punch saved for the owner to check')).toBeInTheDocument();
+    expect(screen.queryByText(/not saved/i)).not.toBeInTheDocument();
+    expect((await punchStore.list()).map((p) => p.action)).toEqual(['unknown']);
+  });
+
+  it('does not sync a punch while its question is showing, then sends the answer', async () => {
+    const { bodies } = openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
+    const syncs = () => bodies<SyncInput>('/kiosk/punches/sync');
+    await makePunch();
+    await screen.findByRole('heading', { name: /were you clocking in or out/ });
+    const before = syncs().length;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(syncs()).toHaveLength(before + 1));
+    expect(syncs().at(-1)).toMatchObject({ pendingCount: 1, punches: [] });
+    await waitFor(() => expect(syncText()).toHaveTextContent('Unsynced punches: 1'));
+
+    fireEvent.click(button('Clock in'));
+    await screen.findByText('Clock in saved on this tablet');
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(async () => expect(await punchStore.count()).toBe(0));
+    expect(syncs().flatMap((b) => b.punches.map((p) => p.action))).toEqual(['in']);
+  });
+
+  it('sends the punch as unknown after a reload during the question', async () => {
+    const first = openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
+    await makePunch();
+    await screen.findByRole('heading', { name: /were you clocking in or out/ });
+    first.unmount();
+    expect(await punchStore.count()).toBe(1);
+    const { bodies } = openKiosk(() => undefined);
+    await waitFor(async () => expect(await punchStore.count()).toBe(0));
+    expect(bodies<SyncInput>('/kiosk/punches/sync').flatMap((b) => b.punches.map((p) => p.action))).toEqual(['unknown']);
+  });
+
+  it('says the owner will check it when the answer cannot be stored', async () => {
+    vi.spyOn(punchStore, 'setAction').mockRejectedValue(new Error('full'));
+    openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
+    await makePunch();
+    fireEvent.click(await screen.findByRole('button', { name: 'Clock in' }));
+    expect(await screen.findByText('Punch saved for the owner to check')).toBeInTheDocument();
+    expect((await punchStore.list())[0].action).toBe('unknown');
   });
 
   it('sends saved punches before a new one', async () => {
@@ -319,6 +359,15 @@ describe('saved punch storage', () => {
     });
     await punchStore.add(saved(2));
     expect((await punchStore.list()).map((p) => p.id)).toEqual(['p1', 'p2']);
+  });
+
+  it('changes only the action, and only of an unanswered punch', async () => {
+    const unknown: SavedPunch = { ...saved(1), action: 'unknown' };
+    await punchStore.add(unknown);
+    expect(await punchStore.setAction('p1', 'out')).toBe(true);
+    expect(await punchStore.setAction('p1', 'in')).toBe(false);
+    expect(await punchStore.setAction('gone', 'in')).toBe(false);
+    expect(await punchStore.list()).toEqual([{ ...unknown, action: 'out' }]);
   });
 
   it('never overwrites a saved punch', async () => {

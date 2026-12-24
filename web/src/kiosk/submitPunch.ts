@@ -4,16 +4,13 @@ import { kioskCache } from './kioskCache';
 import { encryptPin, newPunchId } from './pinCrypto';
 import { punchStore } from './punchStore';
 
-/** A punch ready to save, except for the action. Its PIN is already encrypted. */
-export type PunchDraft = Omit<SavedPunch, 'action'>;
-
 export type PunchOutcome =
   /** The server checked the PIN and answered. */
   | { kind: 'done'; result: PunchResult }
   /** On this tablet, not checked by anyone yet. */
   | { kind: 'saved'; punchedAt: string; deviceError?: unknown }
-  /** Must be saved, but only the person knows whether they were clocking in or out. */
-  | { kind: 'ask'; punchedAt: string; draft: PunchDraft; deviceError?: unknown }
+  /** On this tablet as "unknown" and held back from syncing, until the person says in or out. */
+  | { kind: 'ask'; punchedAt: string; id: string; deviceError?: unknown }
   /** Neither confirmed nor saved. */
   | { kind: 'lost'; punchedAt: string; deviceError?: unknown };
 
@@ -22,6 +19,8 @@ interface Link {
   isOffline: () => boolean;
   /** Sends saved punches. Resolves with the error, if any. */
   sync: () => Promise<unknown>;
+  /** Keeps one punch out of every sync while its question is showing. Null lets it go. */
+  hold: (id: string | null) => void;
   /** The online try got no clear answer. */
   onUnclear: () => void;
 }
@@ -31,16 +30,6 @@ const isResult = (r: PunchResult | undefined): r is PunchResult =>
 
 /** Storage that cannot be read holds nothing we could send, so it must not stop online punches. */
 const savedCount = () => punchStore.count().catch(() => 0);
-
-/** True once the punch is safely on this tablet. */
-export async function savePunch(draft: PunchDraft, action: PunchAction): Promise<boolean> {
-  try {
-    await punchStore.add({ ...draft, action });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Records one punch: online when possible, otherwise encrypted and saved on this tablet.
@@ -59,16 +48,26 @@ export async function submitPunch(
   const punchedAt = new Date().toISOString();
 
   async function keep(deviceError?: unknown): Promise<PunchOutcome> {
-    let draft: PunchDraft;
     try {
       const pinKey = kioskCache.pinKey.get();
       if (!pinKey) return { kind: 'lost', punchedAt, deviceError };
-      draft = { id, staffId: staff.id, punchedAt, pinKeyId: pinKey.id, encryptedPin: await encryptPin(pinKey, pin) };
+      const encryptedPin = await encryptPin(pinKey, pin);
+      const punch: SavedPunch = {
+        id,
+        staffId: staff.id,
+        action: action ?? 'unknown',
+        punchedAt,
+        pinKeyId: pinKey.id,
+        encryptedPin,
+      };
+      // Before saving, so a sync at this very moment cannot take it.
+      if (!action) link.hold(id);
+      await punchStore.add(punch);
     } catch {
+      if (!action) link.hold(null);
       return { kind: 'lost', punchedAt, deviceError };
     }
-    if (!action) return { kind: 'ask', punchedAt, draft, deviceError };
-    return { kind: (await savePunch(draft, action)) ? 'saved' : 'lost', punchedAt, deviceError };
+    return action ? { kind: 'saved', punchedAt, deviceError } : { kind: 'ask', punchedAt, id, deviceError };
   }
 
   // Do not make people wait for a timeout each time. The regular sync notices when the server is back.

@@ -3,7 +3,7 @@ import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import { mockBulkShifts } from './mockBulk';
 import { createMockOffline, newEntry } from './mockOffline';
-import type { Device, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
+import type { Device, PunchAction, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
 
 /**
  * In-browser fake backend that follows API_CONTRACT.md for the endpoints
@@ -107,8 +107,21 @@ function seedActivity(): { shifts: Shift[]; entries: TimeEntry[]; issues: PunchI
     decidedBy: null,
     decidedAt: null,
   });
-  // Approving the clock in first makes the clock out fit. The other way round is a conflict.
-  const issues = [issue('i-sam-in', 'in', '08:02', 'WRONG_PIN'), issue('i-sam-out', 'out', '16:01', 'UNMATCHED')];
+  const justNow = new Date(Date.now() - 5 * 60_000).toISOString();
+  const issues: PunchIssue[] = [
+    // Sam has later hours, so approving the clock in approves the clock out too. The other way round is a conflict.
+    issue('i-sam-in', 'in', '08:02', 'WRONG_PIN'),
+    issue('i-sam-out', 'out', '16:01', 'UNMATCHED'),
+    // Bea is clocked in, so this one fits only as a clock out.
+    {
+      ...issue('i-bea-unknown', 'unknown', '16:00', 'NO_ACTION'),
+      staffId: 'u-staff2',
+      staffName: 'Bea Barista',
+      punchedAt: justNow,
+      receivedAt: justNow,
+      flags: [],
+    },
+  ];
   return { shifts, entries, issues };
 }
 
@@ -293,7 +306,8 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const decision = /^\/punch-issues\/([^/]+)\/(approve|reject)$/.exec(path);
     if (decision && req.method === 'POST') {
       const owner = requireOwner(req);
-      return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.name);
+      const { action } = (req.body ?? {}) as { action?: PunchAction };
+      return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.name, action);
     }
     const key = `${req.method} ${path}`;
 
