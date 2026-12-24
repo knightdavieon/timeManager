@@ -139,3 +139,61 @@ Invalid input: VALIDATION_ERROR (400).
   Replaces any existing logo. Maximum 1 MB image.
   Errors: LOGO_INVALID (400), LOGO_TOO_LARGE (400)
 - DELETE /settings/logo (owner) -> 204
+
+## Offline kiosk
+
+Keys
+- POST /devices/pair also returns pinKey: { id, publicKey }.
+- GET /kiosk/config (device token) -> { pinKey, serverTime }
+- publicKey: RSA-OAEP SHA-256, SPKI, base64. The private key stays on the
+  server. encryptedPin is base64.
+
+Online punch
+- POST /kiosk/punch keeps working as before. It also accepts an optional
+  id (UUID). Repeating an id never creates a second punch; it returns the
+  first result. The same id with a different staffId is VALIDATION_ERROR.
+
+Saved punches
+- POST /kiosk/punches/sync (device token)
+  { sentAt, pendingCount, punches: [ { id, staffId, action: "in"|"out",
+    punchedAt, pinKeyId, encryptedPin } ] }  (0 to 100, oldest first)
+  -> { received: [ id ] }
+- A received id is safely stored, including held and repeated ones. The
+  tablet then deletes that punch and its PIN. Otherwise it keeps them,
+  with no time limit, also after errors or re-pairing.
+- The response never says whether a PIN was correct.
+- pendingCount is how many remain on the tablet after this request.
+- While punches are saved, the tablet sends them before any new one.
+- The server never stores or logs the PIN, encrypted or not, after
+  checking it. Sync failures do not count toward the PIN lockout.
+- The server keeps accepting every earlier sync format.
+
+Applying a saved punch (in punchedAt order)
+- "in" with no open entry opens one. "out" closes the open entry.
+- A real "out" replaces an automatic clock-out if it is after clockIn and
+  no later than the time that entry was due to close. autoClosed becomes false.
+- Otherwise it is held and does not count in hours. Reasons:
+  WRONG_PIN, UNMATCHED, STAFF_INACTIVE, FUTURE_TIME, UNKNOWN_KEY.
+
+Times and flags
+- Time entry adds clockInReceivedAt, clockOutReceivedAt (null if none),
+  flags: [ "SYNC_GAP" | "CLOCK_WRONG" ] and lateMinutes (number or null).
+- lateMinutes: set when the first clock-in for a shift is more than
+  15 minutes after its scheduled start, counted from the start
+  (30 minutes late = 30). Otherwise null, including with no shift.
+- SYNC_GAP: a saved punch received more than 1 hour after punchedAt.
+- CLOCK_WRONG: sentAt differs from server time by more than 5 minutes.
+- Online punches use server time; saved punches use the tablet's time.
+
+Owner review (owner only)
+- GET /punch-issues -> [ { id, staffId, staffName, action, punchedAt,
+  receivedAt, deviceId, reason, flags, status: "open"|"approved"|"rejected",
+  decidedBy, decidedAt } ]
+- POST /punch-issues/:id/approve -> 204. Applies the punch. If it does not
+  fit the existing entries: PUNCH_CONFLICT (409), and it stays open.
+- POST /punch-issues/:id/reject -> 204
+- Rejected and approved records are kept. Unknown id: NOT_FOUND (404).
+  Already decided: ALREADY_DECIDED (409).
+
+Devices
+- GET /devices adds lastSyncAt and pendingCount.

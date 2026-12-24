@@ -2,16 +2,18 @@
 
 ## Milestone 1 (v1.0): planning
 Finish the prototype, then:
-1. Offline kiosk: installable app, punches saved until the server confirms them
+1. Offline kiosk: installable app, punches saved until the server confirms them,
+   and late marks (more than 15 minutes after shift start)
 2. Correction requests
 3. Missed clock-out alert by Telegram
-4. Cutoff export (CSV or Excel)
+4. Cutoff export (CSV or Excel), with offset of late and half-day hours from overtime
+   (offset details still to be agreed)
 5. Leave requests
 
 Not included: deployment readiness (Dockerfile, single-port serving), skipped by the owner.
 Deferred: domain, backups, offline test on the real tablet (after production deployment).
 
-Status: waiting for the owner's answers and API contract approval. No work started.
+Status: offline kiosk contract approved. Pay rules for the export still needed.
 
 ## Release rules
 - Build only what the current milestone needs.
