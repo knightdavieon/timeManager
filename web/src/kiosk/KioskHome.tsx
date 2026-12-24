@@ -5,21 +5,26 @@ import { formatManilaDateTime } from '../time';
 import { isDeviceError, kioskErrorMessage } from './errors';
 import { kioskCache, type CacheItem } from './kioskCache';
 import { PIN_IDLE_MS, PinPad } from './PinPad';
-import { submitPunch } from './submitPunch';
+import { savePunch, submitPunch, type PunchDraft } from './submitPunch';
 import { SyncStatus } from './SyncStatus';
 import { useAppInstall, useStorageRefused } from './useAppInstall';
 import { useSync } from './useSync';
 
 /** How long the punch result stays up before the next person's turn. */
 export const RESULT_MS = 8_000;
+/** How long to wait for "in or out?" before saying the punch was not saved. */
+export const ASK_MS = 60_000;
 /** Keeps the names and PIN key fresh, so they are ready when the connection drops. */
 const REFRESH_MS = 10 * 60_000;
 
 type Step =
   | { view: 'names' }
+  /** Without a connection: asked before the PIN. */
   | { view: 'action'; staff: KioskStaff }
-  | { view: 'pin'; staff: KioskStaff; action: PunchAction }
-  | { view: 'result'; result: PunchResult; asked: PunchAction }
+  | { view: 'pin'; staff: KioskStaff; action?: PunchAction }
+  /** The online try failed: asked after the PIN, so the punch can be saved. */
+  | { view: 'ask'; staff: KioskStaff; draft: PunchDraft }
+  | { view: 'result'; result: PunchResult; asked?: PunchAction }
   | { view: 'saved'; staff: KioskStaff; action: PunchAction; punchedAt: string };
 
 interface Props {
@@ -32,6 +37,18 @@ const VERB: Record<PunchAction, string> = { in: 'Clock in', out: 'Clock out' };
 
 const notSaved = (name: string, punchedAt: string) =>
   `The punch for ${name} was NOT saved, and the server did not confirm it. Write down the time, ${formatManilaDateTime(punchedAt)}, and tell the owner.`;
+
+function ActionChoice({ disabled, onChoose }: { disabled?: boolean; onChoose: (action: PunchAction) => void }) {
+  return (
+    <div className="punch-choice">
+      {(['in', 'out'] as const).map((action) => (
+        <button key={action} type="button" className="primary" disabled={disabled} onClick={() => onChoose(action)}>
+          {VERB[action]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Loads a kiosk list, ignoring answers that arrive after a newer request. Starts with the last known one. */
 function useKioskList<T>(load: () => Promise<T[]>, cache: CacheItem<T[]>, onDeviceError: (err: unknown) => void) {
@@ -70,7 +87,10 @@ function useKioskList<T>(load: () => Promise<T[]>, cache: CacheItem<T[]>, onDevi
 }
 
 export function KioskHome({ api, onDeviceRejected }: Props) {
+  /** From Enter until the punch is confirmed, saved, refused or reported as not saved. */
   const inFlight = useRef(false);
+  /** The punch waiting for "in or out?". Taken once, so a double tap cannot answer twice. */
+  const held = useRef<PunchDraft | null>(null);
   const mounted = useRef(true);
   /** The device was refused while a punch was being made. Dealt with once that punch is safe. */
   const refused = useRef<unknown>(null);
@@ -141,11 +161,42 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
 
   useEffect(() => {
     if (step.view === 'names' || step.view === 'pin') return;
-    const timer = setTimeout(showNames, step.view === 'action' ? PIN_IDLE_MS : RESULT_MS);
+    const timer =
+      step.view === 'ask'
+        ? setTimeout(() => void answer(step.staff, null), ASK_MS)
+        : setTimeout(showNames, step.view === 'action' ? PIN_IDLE_MS : RESULT_MS);
     return () => clearTimeout(timer);
+    // `answer` is left out on purpose: it only uses refs and stable functions, and must not restart the timer.
   }, [step, showNames]);
 
-  async function punch(person: KioskStaff, action: PunchAction, pin: string) {
+  // The server is back before the PIN was typed, so there is nothing to ask.
+  useEffect(() => {
+    if (!offline) setStep((s) => (s.view === 'action' ? { view: 'pin', staff: s.staff } : s));
+  }, [offline]);
+
+  /** The punch is dealt with. Only now act on a refused device, so it cannot interrupt one. */
+  function release(note?: string) {
+    inFlight.current = false;
+    setBusy(false);
+    if (refused.current && mounted.current) onDeviceRejected(refused.current, note);
+  }
+
+  /** Shows a punch as saved, or says plainly that it was not. Returns the same for the pairing screen. */
+  async function showKept(person: KioskStaff, punchedAt: string, savedAs: PunchAction | null): Promise<string> {
+    // First, so the result never appears next to an old count.
+    await link.recount();
+    if (savedAs) {
+      setStep({ view: 'saved', staff: person, action: savedAs, punchedAt });
+      return `The punch for ${person.name} is saved and will be checked after this tablet is paired again.`;
+    }
+    const note = notSaved(person.name, punchedAt);
+    setStep({ view: 'names' });
+    setError(note);
+    void whoIsIn.refresh();
+    return note;
+  }
+
+  async function punch(person: KioskStaff, pin: string, action?: PunchAction) {
     // An online punch toggles in/out, so a double tap must never send two.
     if (inFlight.current) return;
     inFlight.current = true;
@@ -153,23 +204,19 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
     setError(null);
     let note: string | undefined;
     try {
-      const outcome = await submitPunch(api, link, person, action, pin);
+      const outcome = await submitPunch(api, link, person, pin, action);
       if (outcome.kind === 'done') {
         setStep({ view: 'result', result: outcome.result, asked: action });
         void whoIsIn.refresh();
       } else {
         refused.current ??= outcome.deviceError ?? null;
-        // First, so the result never appears next to an old count.
-        await link.recount();
-        if (outcome.kind === 'saved') {
-          note = `The punch for ${person.name} is saved and will be checked after this tablet is paired again.`;
-          setStep({ view: 'saved', staff: person, action, punchedAt: outcome.punchedAt });
-        } else {
-          note = notSaved(person.name, outcome.punchedAt);
-          setStep({ view: 'names' });
-          setError(note);
-          void whoIsIn.refresh();
+        if (outcome.kind === 'ask') {
+          held.current = outcome.draft;
+          setStep({ view: 'ask', staff: person, draft: outcome.draft });
+          setBusy(false);
+          return; // Still in flight until `answer`.
         }
+        note = await showKept(person, outcome.punchedAt, outcome.kind === 'saved' ? action! : null);
       }
     } catch (err) {
       setError(kioskErrorMessage(err));
@@ -177,11 +224,18 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
         setStep({ view: 'names' });
         void staff.refresh();
       }
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-      if (refused.current && mounted.current) onDeviceRejected(refused.current, note);
     }
+    release(note);
+  }
+
+  /** Saves the held punch. Null when nobody answered: it cannot be saved without an action. */
+  async function answer(person: KioskStaff, action: PunchAction | null) {
+    const draft = held.current;
+    if (!draft) return;
+    held.current = null;
+    setBusy(true);
+    const saved = action !== null && (await savePunch(draft, action));
+    release(await showKept(person, draft.punchedAt, saved ? action : null));
   }
 
   /** When the list says this person is in. Unknown if two people share the name, as the list has names only. */
@@ -226,7 +280,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                   type="button"
                   onClick={() => {
                     setError(null);
-                    setStep({ view: 'action', staff: s });
+                    setStep({ view: offline ? 'action' : 'pin', staff: s });
                   }}
                 >
                   {s.name}
@@ -244,18 +298,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                 ? `The list shows you clocked in since ${formatManilaDateTime(inSince(step.staff)!)}.`
                 : 'Are you starting or finishing work?'}
             </p>
-            <div className="punch-choice">
-              {(['in', 'out'] as const).map((action) => (
-                <button
-                  key={action}
-                  type="button"
-                  className="primary"
-                  onClick={() => setStep({ view: 'pin', staff: step.staff, action })}
-                >
-                  {VERB[action]}
-                </button>
-              ))}
-            </div>
+            <ActionChoice onChoose={(action) => setStep({ view: 'pin', staff: step.staff, action })} />
             <button type="button" onClick={showNames}>
               Back to names
             </button>
@@ -265,12 +308,22 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
         {step.view === 'pin' && (
           <PinPad
             staffName={step.staff.name}
-            prompt={`Enter your PIN to ${VERB[step.action].toLowerCase()}.`}
+            prompt={`Enter your PIN to ${step.action ? VERB[step.action].toLowerCase() : 'clock in or out'}.`}
             busy={busy}
             error={error}
-            onSubmit={(pin) => void punch(step.staff, step.action, pin)}
+            onSubmit={(pin) => void punch(step.staff, pin, step.action)}
             onCancel={showNames}
           />
+        )}
+
+        {step.view === 'ask' && (
+          <section className="card pin-card">
+            <h1>{step.staff.name}, were you clocking in or out?</h1>
+            <p className="notice" role="alert">
+              The server did not confirm your punch, and it is not saved yet. Tap one to save it on this tablet.
+            </p>
+            <ActionChoice disabled={busy} onChoose={(action) => void answer(step.staff, action)} />
+          </section>
         )}
 
         {step.view === 'result' && (
@@ -279,7 +332,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
               <h1>{step.result.staffName}</h1>
               <p className="punch-action">{step.result.action === 'in' ? 'Clocked in' : 'Clocked out'}</p>
               <p>{formatManilaDateTime(step.result.at)} (Manila)</p>
-              {step.result.action !== step.asked && (
+              {step.asked && step.result.action !== step.asked && (
                 <p className="notice">
                   You tapped {VERB[step.asked]}, but you were {step.asked === 'in' ? 'already' : 'not'} clocked in, so
                   this was recorded as a clock {step.result.action}. If that is wrong, tell the owner.

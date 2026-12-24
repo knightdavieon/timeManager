@@ -117,13 +117,13 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
       return { received: body.punches.map((p) => p.id) };
     },
 
-    decide(id: string, decision: 'approve' | 'reject', ownerId: string): void {
+    decide(id: string, decision: 'approve' | 'reject', ownerName: string): void {
       const issue = issues.find((x) => x.id === id);
       if (!issue) throw new ApiError(404, 'NOT_FOUND', 'Not found.');
       if (issue.status !== 'open') throw new ApiError(409, 'ALREADY_DECIDED', 'Already decided.');
       if (decision === 'approve' && !apply(issue)) throw conflict();
       issue.status = decision === 'approve' ? 'approved' : 'rejected';
-      issue.decidedBy = ownerId;
+      issue.decidedBy = ownerName;
       issue.decidedAt = new Date().toISOString();
     },
   };

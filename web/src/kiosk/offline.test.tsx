@@ -6,6 +6,7 @@ import { ApiError, createApi, type PinKey, type SavedPunch, type SyncInput } fro
 import { createMockTransport, MOCK_KIOSK } from '../api/mock';
 import type { ApiRequest, Transport } from '../api/transport';
 import { deviceTokenStore } from './deviceTokenStore';
+import { ASK_MS } from './KioskHome';
 import { kioskCache } from './kioskCache';
 import { DB_NAME, punchStore } from './punchStore';
 import { sendSaved } from './sync';
@@ -58,9 +59,11 @@ function openKiosk(answer: (req: ApiRequest) => unknown = unreachable) {
 const button = (name: string) => screen.getByRole('button', { name });
 const syncText = () => screen.getByRole('region', { name: 'Tablet sync' });
 
-async function makePunch(action = 'Clock in') {
+/** `action` is tapped before the PIN, as the kiosk asks for it only without a connection. */
+async function makePunch(action?: string) {
+  if (action) await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
   fireEvent.click(await screen.findByRole('button', { name: 'Sam Staff' }));
-  fireEvent.click(button(action));
+  if (action) fireEvent.click(button(action));
   for (const d of PIN) fireEvent.click(button(d));
   fireEvent.click(button('Enter'));
 }
@@ -81,8 +84,7 @@ describe('punching without a connection', () => {
   it('opens from saved names and saves the punch with an encrypted PIN, claiming nothing', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m));
     openKiosk();
-    await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
-    await makePunch();
+    await makePunch('Clock in');
     const result = await screen.findByRole('status');
     expect(result).toHaveTextContent('Clock in saved on this tablet');
     expect(result).toHaveTextContent('Not checked yet');
@@ -104,10 +106,19 @@ describe('punching without a connection', () => {
     ['a server error', () => { throw new ApiError(502, 'HTTP_ERROR', 'x'); }],
     ['a refusal that is not from our server', () => { throw new ApiError(403, 'HTTP_ERROR', 'x'); }],
     ['an answer in the wrong shape', () => ({ hello: 'wifi login' })],
-  ])('saves the punch under the same id after %s', async (_name, fail) => {
+  ])('asks In or Out and saves under the same id after %s', async (_name, fail) => {
     const { bodies } = openKiosk((req) => (req.path === '/kiosk/punch' ? fail() : undefined));
-    await makePunch('Clock out');
+    await makePunch();
+    expect(await screen.findByRole('heading', { name: 'Sam Staff, were you clocking in or out?' })).toBeInTheDocument();
+    expect(await punchStore.count()).toBe(0);
+    const enteredBy = Date.now();
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.click(button('Clock out'));
+    fireEvent.click(button('Clock out'));
     expect(await screen.findByText('Clock out saved on this tablet')).toBeInTheDocument();
+    expect(await punchStore.count()).toBe(1);
+    expect(Date.parse((await punchStore.list())[0].punchedAt)).toBeLessThanOrEqual(enteredBy);
+    expect(JSON.stringify({ ...localStorage, 'tm.kiosk.pinKey': '', 'tm.kiosk.syncedAt': '' })).not.toContain(PIN);
     const [punch] = await punchStore.list();
     expect(punch.action).toBe('out');
     expect(bodies<{ id: string }>('/kiosk/punch').map((b) => b.id)).toEqual([punch.id]);
@@ -128,9 +139,43 @@ describe('punching without a connection', () => {
   ])('says plainly that the punch was not saved when %s', async (_name, breakIt) => {
     breakIt();
     openKiosk();
-    await makePunch();
+    await makePunch('Clock in');
     expect(await screen.findByText(/The punch for Sam Staff was NOT saved/)).toHaveTextContent(/tell the owner/);
     expect(screen.queryByText(/saved on this tablet$/)).not.toBeInTheDocument();
+  });
+
+  it('asks after the PIN when the connection drops while it is typed', async () => {
+    const { bodies } = openKiosk(() => undefined);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sam Staff' }));
+    act(() => void window.dispatchEvent(new Event('offline')));
+    for (const d of PIN) fireEvent.click(button(d));
+    fireEvent.click(button('Enter'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clock in' }));
+    expect(await screen.findByText('Clock in saved on this tablet')).toBeInTheDocument();
+    expect(bodies('/kiosk/punch')).toHaveLength(0);
+  });
+
+  it('stops asking when the server is back before the PIN', async () => {
+    let online = false;
+    openKiosk(() => (online ? undefined : unreachable()));
+    await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sam Staff' }));
+    expect(button('Clock in')).toBeInTheDocument();
+    online = true;
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Enter your PIN to clock in or out.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clock in' })).not.toBeInTheDocument();
+  });
+
+  it('says the punch was not saved when nobody answers In or Out', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
+    await makePunch();
+    await screen.findByRole('heading', { name: /were you clocking in or out/ });
+    const giveUp = timers.mock.calls.filter(([, ms]) => ms === ASK_MS).at(-1)![0] as () => void;
+    act(() => giveUp());
+    expect(await screen.findByText(/The punch for Sam Staff was NOT saved/)).toBeInTheDocument();
+    expect(await punchStore.count()).toBe(0);
   });
 
   it('sends saved punches before a new one', async () => {
@@ -199,7 +244,7 @@ describe('sync', () => {
     await waitFor(() => expect(kioskCache.pinKey.get()).not.toBeNull());
     online = false;
     act(() => void window.dispatchEvent(new Event('offline')));
-    await makePunch();
+    await makePunch('Clock in');
     await screen.findByText('Clock in saved on this tablet');
     online = true;
     act(() => void window.dispatchEvent(new Event('online')));
@@ -229,6 +274,7 @@ describe('sync', () => {
       if (req.path === '/kiosk/punch') throw new ApiError(401, 'DEVICE_REVOKED', 'x');
     });
     await makePunch();
+    fireEvent.click(await screen.findByRole('button', { name: 'Clock in' }));
     expect(await screen.findByRole('heading', { name: 'Pair this tablet' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/punch for Sam Staff is saved/);
     expect(await punchStore.count()).toBe(1);

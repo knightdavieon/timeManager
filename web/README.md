@@ -49,6 +49,8 @@ npm run preview        # http://localhost:4173
 2. In Chrome DevTools, open **Network** and choose **Offline**.
    Stopping `npm run preview` also shows that the page opens without a server.
 3. Reload. The kiosk still opens. Pick a name, tap In or Out, and enter a PIN: the punch is saved, not confirmed.
+   In or Out is asked only when a punch has to be saved. If an online punch gets no clear answer, it is asked after
+   the PIN.
 4. Go back online. Saved punches are sent at once, or within a minute.
 
 This works in mock mode and live mode. Mock mode makes a new encryption key on every reload, so a punch saved before a

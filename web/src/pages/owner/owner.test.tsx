@@ -242,7 +242,7 @@ describe('owner punch issues', () => {
 
     await decide(/Clock in/, 'Approve');
     const decided = within(await screen.findByRole('region', { name: 'Already decided' }));
-    expect(decided.getByText('Approved')).toBeInTheDocument();
+    expect(decided.getByText('Approved by Olivia Owner')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await decide(/Clock out/, 'Approve');
     expect(await screen.findByText('Nothing to check.')).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe('owner punch issues', () => {
     await userEvent.setup().click(issue(/Clock in/).getByRole('button', { name: 'Reject' }));
     expect(calls('POST', '/punch-issues')).toHaveLength(0);
     await userEvent.setup().click(button('Yes, reject'));
-    expect(await screen.findByText('Rejected')).toBeInTheDocument();
+    expect(await screen.findByText('Rejected by Olivia Owner')).toBeInTheDocument();
   });
 
   it('reloads the list when a punch was already decided elsewhere', async () => {

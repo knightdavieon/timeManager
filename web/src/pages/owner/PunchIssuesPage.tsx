@@ -144,6 +144,7 @@ export function PunchIssuesPage() {
                   <IssueDetails issue={issue} />
                   <td>
                     {issue.status === 'approved' ? 'Approved' : 'Rejected'}
+                    {issue.decidedBy && ` by ${issue.decidedBy}`}
                     {issue.decidedAt && (
                       <span className="entry-note muted">{formatManilaDateTime(issue.decidedAt)}</span>
                     )}

@@ -182,6 +182,7 @@ export interface PunchIssue {
   reason: PunchIssueReason;
   flags: SyncFlag[];
   status: 'open' | 'approved' | 'rejected';
+  /** The owner's name. */
   decidedBy: string | null;
   decidedAt: string | null;
 }

@@ -293,7 +293,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const decision = /^\/punch-issues\/([^/]+)\/(approve|reject)$/.exec(path);
     if (decision && req.method === 'POST') {
       const owner = requireOwner(req);
-      return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.id);
+      return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.name);
     }
     const key = `${req.method} ${path}`;
 
