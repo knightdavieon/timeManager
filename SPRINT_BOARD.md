@@ -1,7 +1,10 @@
 # Sprint board
-Current batch: none (batch 5 done)
+Current batch: 6 (Milestone 1, offline kiosk)
 
 ## To do
+- [ ] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
+- [ ] F11 (frontend) Installable offline kiosk with saved punches
+- [ ] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
 
 ## In progress
 ## Review
