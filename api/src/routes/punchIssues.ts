@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { prisma } from '../db';
 import { planPunch } from '../applyPunch';
 import { ApiError } from '../errors';
@@ -13,8 +14,11 @@ async function findOpenIssue(id: string) {
   return issue;
 }
 
-const decide = (id: string, status: 'approved' | 'rejected', decidedById: string) =>
-  prisma.kioskPunch.update({ where: { id }, data: { status, decidedById, decidedAt: new Date() } });
+/** `action` is the owner's answer for an unanswered punch; it replaces "unknown" on the record. */
+const decide = (id: string, status: 'approved' | 'rejected', decidedById: string, action?: string) =>
+  prisma.kioskPunch.update({ where: { id }, data: { status, decidedById, decidedAt: new Date(), action } });
+
+const answerSchema = z.object({ action: z.enum(['in', 'out']) });
 
 export const punchIssuesRouter = Router();
 
@@ -57,13 +61,30 @@ punchIssuesRouter.post('/punch-issues/:id/approve', async (req, res, next) => {
   try {
     await runExclusive(async () => {
       const issue = await findOpenIssue(req.params.id);
+      const action = issue.action === 'unknown' ? answerSchema.parse(req.body).action : issue.action;
       const staff = await prisma.user.findFirst({ where: { id: issue.staffId, role: 'staff' } });
+      const now = new Date();
+      const findOut = (after: Date, until: Date) =>
+        prisma.kioskPunch.findFirst({
+          where: {
+            staffId: issue.staffId,
+            action: 'out',
+            status: 'open',
+            punchedAt: { gt: after, lte: until < now ? until : now },
+          },
+          orderBy: { punchedAt: 'asc' },
+        });
       // A time still in the future cannot be applied yet either.
-      const write = staff && issue.punchedAt <= new Date() ? await planPunch(issue) : null;
-      if (!write) {
+      const plan = staff && issue.punchedAt <= now ? await planPunch({ ...issue, action }, findOut) : null;
+      if (!plan || 'held' in plan) {
         throw new ApiError(409, 'PUNCH_CONFLICT', 'This punch does not fit the existing time entries');
       }
-      await prisma.$transaction([write(), decide(issue.id, 'approved', req.user!.id)]);
+      const by = req.user!.id;
+      await prisma.$transaction([
+        plan.write(),
+        decide(issue.id, 'approved', by, action),
+        ...(plan.pairedOut ? [decide(plan.pairedOut.id, 'approved', by)] : []),
+      ]);
     });
     res.status(204).end();
   } catch (err) {

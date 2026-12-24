@@ -63,6 +63,13 @@ async function doPunch(deviceId: string, staffId: string, pin: string, id?: stri
   await closeDueEntries(at, staff.id);
   const open = await prisma.timeEntry.findFirst({ where: { userId: staff.id, clockOut: null } });
   const action = open ? 'out' : 'in';
+  // A tablet with a slightly fast clock can have synced an entry that ends just ahead of the
+  // server's time. The new one then starts where that one ends, so they do not overlap.
+  const ahead = await prisma.timeEntry.findFirst({
+    where: { userId: staff.id, clockOut: { gt: at } },
+    orderBy: { clockOut: 'desc' },
+  });
+  const clockIn = ahead?.clockOut ?? at;
   const writes: Prisma.PrismaPromise<unknown>[] = [
     open
       ? prisma.timeEntry.update({
@@ -70,7 +77,7 @@ async function doPunch(deviceId: string, staffId: string, pin: string, id?: stri
           // A synced clock-in from a slightly fast tablet can be just ahead of the server's time.
           data: { clockOut: at < open.clockIn ? open.clockIn : at, clockOutReceivedAt: at },
         })
-      : prisma.timeEntry.create({ data: { userId: staff.id, clockIn: at, clockInReceivedAt: at, deviceId } }),
+      : prisma.timeEntry.create({ data: { userId: staff.id, clockIn, clockInReceivedAt: at, deviceId } }),
   ];
   if (id) {
     const record = { id, staffId, action, punchedAt: at, receivedAt: at, deviceId, status: 'applied' };
