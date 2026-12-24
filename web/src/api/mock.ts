@@ -2,7 +2,8 @@ import { ApiError, type ApiRequest, type Transport } from './transport';
 import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import { mockBulkShifts } from './mockBulk';
-import type { Device, PunchResult, Shift, TimeEntry, User } from './types';
+import { createMockOffline, newEntry } from './mockOffline';
+import type { Device, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
 
 /**
  * In-browser fake backend that follows API_CONTRACT.md for the endpoints
@@ -58,8 +59,8 @@ function seedUsers(): MockUser[] {
 
 const DEVICE_ID = 'd-counter';
 
-/** Demo shifts and entries for the current Manila week. Bea is still clocked in. */
-function seedActivity(): { shifts: Shift[]; entries: TimeEntry[] } {
+/** Demo shifts, entries and punch issues for the current Manila week. Bea is still clocked in. */
+function seedActivity(): { shifts: Shift[]; entries: TimeEntry[]; issues: PunchIssue[] } {
   const today = manilaDay(new Date());
   const monday = weekStart(today);
   const at = (day: string, time: string) => manilaToUtc(day, time);
@@ -70,25 +71,45 @@ function seedActivity(): { shifts: Shift[]; entries: TimeEntry[] } {
       { id: `s-bea-${n}`, staffId: 'u-staff2', start: at(day, '16:00'), end: at(addDays(day, 1), '00:30'), note: null },
     ];
   });
-  const entry = (id: string, userId: string, clockIn: string, clockOut: string | null, autoClosed = false): TimeEntry => ({
-    id,
-    userId,
-    clockIn,
-    clockOut,
-    deviceId: DEVICE_ID,
-    autoClosed,
+  const closed = (id: string, userId: string, clockIn: string, clockOut: string): TimeEntry => ({
+    ...newEntry(id, userId, clockIn, clockOut),
+    autoClosed: true,
+    clockOutReceivedAt: null,
   });
   const yesterday = addDays(today, -1);
   const dayBefore = addDays(today, -2);
   const entries = [
-    entry('e-sam-1', 'u-staff', at(yesterday, '07:58'), at(yesterday, '16:05')),
+    // Punched in without a connection, on a tablet with a wrong clock.
+    {
+      ...newEntry('e-sam-1', 'u-staff', at(yesterday, '08:25'), at(yesterday, '16:05')),
+      clockInReceivedAt: at(yesterday, '10:10'),
+      flags: ['SYNC_GAP', 'CLOCK_WRONG'] as TimeEntry['flags'],
+      lateMinutes: 25,
+    },
     // Forgot to clock out, closed at midnight.
-    entry('e-sam-2', 'u-staff', at(dayBefore, '07:58'), at(yesterday, '00:00'), true),
+    closed('e-sam-2', 'u-staff', at(dayBefore, '07:58'), at(yesterday, '00:00')),
     // Forgot to clock out of an overnight shift, closed at its scheduled end.
-    entry('e-bea-2', 'u-staff2', at(dayBefore, '15:57'), at(yesterday, '00:30'), true),
+    closed('e-bea-2', 'u-staff2', at(dayBefore, '15:57'), at(yesterday, '00:30')),
   ];
-  entries.push(entry('e-bea-open', 'u-staff2', new Date(Date.now() - 2 * 3_600_000).toISOString(), null));
-  return { shifts, entries };
+  entries.push(newEntry('e-bea-open', 'u-staff2', new Date(Date.now() - 2 * 3_600_000).toISOString()));
+  const threeDaysAgo = addDays(today, -3);
+  const issue = (id: string, action: PunchIssue['action'], time: string, reason: PunchIssue['reason']): PunchIssue => ({
+    id,
+    staffId: 'u-staff',
+    staffName: 'Sam Staff',
+    action,
+    punchedAt: at(threeDaysAgo, time),
+    receivedAt: at(threeDaysAgo, '18:00'),
+    deviceId: DEVICE_ID,
+    reason,
+    flags: ['SYNC_GAP'],
+    status: 'open',
+    decidedBy: null,
+    decidedAt: null,
+  });
+  // Approving the clock in first makes the clock out fit. The other way round is a conflict.
+  const issues = [issue('i-sam-in', 'in', '08:02', 'WRONG_PIN'), issue('i-sam-out', 'out', '16:01', 'UNMATCHED')];
+  return { shifts, entries, issues };
 }
 
 const TOKEN_PREFIX = 'mock-token-';
@@ -105,9 +126,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createMockTransport(options: { delayMs?: number; seedActivity?: boolean } = {}): Transport {
   const delayMs = options.delayMs ?? 250;
   const users = seedUsers();
-  const seeded = options.seedActivity === false ? { shifts: [], entries: [] } : seedActivity();
+  const seeded = options.seedActivity === false ? { shifts: [], entries: [], issues: [] } : seedActivity();
   let shifts: Shift[] = seeded.shifts;
   const entries: TimeEntry[] = seeded.entries;
+  const issues: PunchIssue[] = seeded.issues;
+  const offline = createMockOffline(users, entries, issues);
+  /** Online punches by their id, so repeating one returns the first result. */
+  const punched = new Map<string, { staffId: string; result: PunchResult }>();
   const devices: Device[] = [
     {
       id: DEVICE_ID,
@@ -115,6 +140,8 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       createdAt: '2026-12-01T01:00:00.000Z',
       lastSeenAt: new Date().toISOString(),
       revoked: false,
+      lastSyncAt: new Date().toISOString(),
+      pendingCount: 0,
     },
   ];
   let logo: Blob | null = null;
@@ -135,7 +162,10 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   }
 
   function punch(req: ApiRequest): PunchResult {
-    const { staffId, pin } = (req.body ?? {}) as { staffId?: string; pin?: string };
+    const { id, staffId, pin } = (req.body ?? {}) as { id?: string; staffId?: string; pin?: string };
+    const first = id ? punched.get(id) : undefined;
+    if (first && first.staffId !== staffId) throw invalid('This id belongs to another punch.');
+    if (first) return first.result;
     const now = Date.now();
     pinFailures = pinFailures.filter((t) => now - t < PIN_FAILURE_WINDOW_MS);
     if (pinFailures.length >= MAX_PIN_FAILURES) {
@@ -149,9 +179,14 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     }
     const at = new Date(now).toISOString();
     const open = openEntry(u.id);
-    if (open) open.clockOut = at;
-    else entries.push({ id: `e-${nextId++}`, userId: u.id, clockIn: at, clockOut: null, deviceId: DEVICE_ID, autoClosed: false });
-    return { staffName: u.name, action: open ? 'out' : 'in', at };
+    if (open) Object.assign(open, { clockOut: at, clockOutReceivedAt: at });
+    else entries.push(newEntry(`e-${nextId++}`, u.id, at));
+    const result: PunchResult = { staffName: u.name, action: open ? 'out' : 'in', at };
+    if (id) {
+      punched.set(id, { staffId: u.id, result });
+      offline.remember(id);
+    }
+    return result;
   }
 
   function authUser(req: ApiRequest): MockUser {
@@ -255,6 +290,11 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const minutesOf = (e: TimeEntry) => (e.clockOut ? minutesInRange(e.clockIn, e.clockOut, bounds) : 0);
     const item = /^\/(staff|shifts|devices)\/([^/]+)(?:\/(pin|password))?$/.exec(path);
     if (item && req.method !== 'POST') return handleItem(req, item[1], decodeURIComponent(item[2]), item[3]);
+    const decision = /^\/punch-issues\/([^/]+)\/(approve|reject)$/.exec(path);
+    if (decision && req.method === 'POST') {
+      const owner = requireOwner(req);
+      return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.id);
+    }
     const key = `${req.method} ${path}`;
 
     switch (key) {
@@ -364,7 +404,25 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         if (code === MOCK_KIOSK.usedCode) throw new ApiError(400, 'PAIRING_CODE_USED', 'Code already used.');
         if (code !== MOCK_KIOSK.pairingCode) throw new ApiError(400, 'PAIRING_CODE_INVALID', 'Unknown code.');
         devices[0].revoked = false;
-        return { deviceToken: MOCK_KIOSK.deviceToken };
+        // No key on plain HTTP, where the browser has no encryption. Online use still works.
+        return offline
+          .pinKey()
+          .catch(() => undefined)
+          .then((pinKey) => ({ deviceToken: MOCK_KIOSK.deviceToken, pinKey }));
+      }
+      case 'GET /punch-issues':
+        requireOwner(req);
+        return issues;
+      case 'GET /kiosk/config':
+        requireDevice(req);
+        return offline.pinKey().then((pinKey) => ({ pinKey, serverTime: new Date().toISOString() }));
+      case 'POST /kiosk/punches/sync': {
+        requireDevice(req);
+        const body = req.body as SyncInput;
+        return offline.sync(body).then((result) => {
+          Object.assign(devices[0], { lastSyncAt: new Date().toISOString(), pendingCount: body.pendingCount });
+          return result;
+        });
       }
       case 'GET /kiosk/staff':
         requireDevice(req);
@@ -386,8 +444,10 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
 
   return async (req) => {
     if (delayMs > 0) await sleep(delayMs);
+    // Lets the browser's offline switch work in mock mode too.
+    if (!navigator.onLine) throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server.');
     // Return copies so callers cannot mutate mock state.
-    const result = handle(req);
+    const result = await handle(req);
     return result === undefined || result instanceof Blob ? result : structuredClone(result);
   };
 }

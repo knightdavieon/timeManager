@@ -1,0 +1,283 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { App } from '../App';
+import { ApiError, createApi, type PinKey, type SavedPunch, type SyncInput } from '../api';
+import { createMockTransport, MOCK_KIOSK } from '../api/mock';
+import type { ApiRequest, Transport } from '../api/transport';
+import { deviceTokenStore } from './deviceTokenStore';
+import { kioskCache } from './kioskCache';
+import { DB_NAME, punchStore } from './punchStore';
+import { sendSaved } from './sync';
+import { SYNC_WARNING_MS } from './useSync';
+
+const PIN = '1234';
+let pinKey: PinKey;
+let privateKey: CryptoKey;
+
+const pair = crypto.subtle.generateKey(
+  { name: 'RSA-OAEP', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
+  false,
+  ['encrypt', 'decrypt'],
+);
+
+beforeEach(async () => {
+  const keys = await pair;
+  privateKey = keys.privateKey;
+  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', keys.publicKey));
+  pinKey = { id: 'k1', publicKey: btoa(String.fromCharCode(...spki)) };
+  deviceTokenStore.set(MOCK_KIOSK.deviceToken);
+  kioskCache.pinKey.set(pinKey);
+  kioskCache.staff.set([{ id: 'u-staff', name: 'Sam Staff' }]);
+  kioskCache.whoIsIn.set([]);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const unreachable = () => {
+  throw new ApiError(0, 'NETWORK_ERROR', 'x');
+};
+
+/** A kiosk whose server is reached through `answer`; undefined falls through to the mock server. */
+function openKiosk(answer: (req: ApiRequest) => unknown = unreachable) {
+  const mock = createMockTransport({ delayMs: 0, seedActivity: false });
+  const state = { answer };
+  const transport = vi.fn<Transport>(async (req) => (await state.answer(req)) ?? mock(req));
+  const view = render(
+    <MemoryRouter initialEntries={['/kiosk']}>
+      <App transport={transport} />
+    </MemoryRouter>,
+  );
+  const bodies = <T,>(path: string) =>
+    transport.mock.calls.map(([r]) => r).filter((r) => r.path === path).map((r) => r.body as T);
+  return { ...view, state, bodies };
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const syncText = () => screen.getByRole('region', { name: 'Tablet sync' });
+
+async function makePunch(action = 'Clock in') {
+  fireEvent.click(await screen.findByRole('button', { name: 'Sam Staff' }));
+  fireEvent.click(button(action));
+  for (const d of PIN) fireEvent.click(button(d));
+  fireEvent.click(button('Enter'));
+}
+
+const saved = (n: number): SavedPunch => ({
+  id: `p${n}`,
+  staffId: 'u-staff',
+  action: 'in',
+  punchedAt: new Date(Date.UTC(2026, 11, 1, 0, n)).toISOString(),
+  pinKeyId: 'k1',
+  encryptedPin: 'x',
+});
+
+const apiWith = (answer: (body: SyncInput) => unknown) =>
+  createApi((async (req) => answer(req.body as SyncInput)) as Transport);
+
+describe('punching without a connection', () => {
+  it('opens from saved names and saves the punch with an encrypted PIN, claiming nothing', async () => {
+    const logs = (['log', 'info', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m));
+    openKiosk();
+    await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
+    await makePunch();
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('Clock in saved on this tablet');
+    expect(result).toHaveTextContent('Not checked yet');
+    expect(screen.queryByText('Clocked in')).not.toBeInTheDocument();
+    await waitFor(() => expect(syncText()).toHaveTextContent('Unsynced punches: 1'));
+
+    const [punch] = await punchStore.list();
+    expect(Object.keys(punch).sort()).toEqual(['action', 'encryptedPin', 'id', 'pinKeyId', 'punchedAt', 'staffId']);
+    expect(punch).toMatchObject({ staffId: 'u-staff', action: 'in', pinKeyId: 'k1' });
+    expect(JSON.stringify({ punch: { ...punch, id: '', punchedAt: '', encryptedPin: '' }, local: { ...localStorage, 'tm.kiosk.pinKey': '', 'tm.kiosk.syncedAt': '' } })).not.toContain(PIN);
+    const sealed = Uint8Array.from(atob(punch.encryptedPin), (c) => c.charCodeAt(0));
+    const opened = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, sealed);
+    expect(new TextDecoder().decode(opened)).toBe(PIN);
+    for (const log of logs) expect(JSON.stringify(log.mock.calls)).not.toContain(PIN);
+  });
+
+  it.each([
+    ['a timeout', unreachable],
+    ['a server error', () => { throw new ApiError(502, 'HTTP_ERROR', 'x'); }],
+    ['a refusal that is not from our server', () => { throw new ApiError(403, 'HTTP_ERROR', 'x'); }],
+    ['an answer in the wrong shape', () => ({ hello: 'wifi login' })],
+  ])('saves the punch under the same id after %s', async (_name, fail) => {
+    const { bodies } = openKiosk((req) => (req.path === '/kiosk/punch' ? fail() : undefined));
+    await makePunch('Clock out');
+    expect(await screen.findByText('Clock out saved on this tablet')).toBeInTheDocument();
+    const [punch] = await punchStore.list();
+    expect(punch.action).toBe('out');
+    expect(bodies<{ id: string }>('/kiosk/punch').map((b) => b.id)).toEqual([punch.id]);
+  });
+
+  it('does not save a punch the server clearly refused', async () => {
+    openKiosk((req) => {
+      if (req.path === '/kiosk/punch') throw new ApiError(401, 'INVALID_PIN', 'x');
+    });
+    await makePunch();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/wrong pin/i);
+    expect(await punchStore.count()).toBe(0);
+  });
+
+  it.each([
+    ['there is no key', () => kioskCache.pinKey.clear()],
+    ['storage fails', () => void vi.spyOn(punchStore, 'add').mockRejectedValue(new Error('full'))],
+  ])('says plainly that the punch was not saved when %s', async (_name, breakIt) => {
+    breakIt();
+    openKiosk();
+    await makePunch();
+    expect(await screen.findByText(/The punch for Sam Staff was NOT saved/)).toHaveTextContent(/tell the owner/);
+    expect(screen.queryByText(/saved on this tablet$/)).not.toBeInTheDocument();
+  });
+
+  it('sends saved punches before a new one', async () => {
+    await punchStore.add(saved(1));
+    const order: string[] = [];
+    let block = true;
+    openKiosk((req) => {
+      if (req.path === '/kiosk/punches/sync') {
+        if (block) throw new ApiError(400, 'VALIDATION_ERROR', 'x');
+        order.push('sync');
+        return { received: (req.body as SyncInput).punches.map((p) => p.id) };
+      }
+      if (req.path === '/kiosk/punch') order.push('punch');
+    });
+    await waitFor(() => expect(syncText()).toHaveTextContent('Unsynced punches: 1'));
+    block = false;
+    await makePunch();
+    expect(await screen.findByText('Clocked in')).toBeInTheDocument();
+    expect(order).toEqual(['sync', 'punch']);
+  });
+});
+
+describe('sync', () => {
+  it('sends oldest first, 100 at a time, and says how many remain', async () => {
+    for (let n = 229; n >= 0; n--) await punchStore.add(saved(n));
+    const sent: SyncInput[] = [];
+    const count = await sendSaved(
+      apiWith((body) => {
+        sent.push(body);
+        return { received: body.punches.map((p) => p.id) };
+      }),
+    );
+    expect(count).toBe(230);
+    expect(sent.map((b) => [b.punches.length, b.pendingCount])).toEqual([[100, 130], [100, 30], [30, 0]]);
+    expect(sent.flatMap((b) => b.punches.map((p) => p.id))).toEqual(Array.from({ length: 230 }, (_, n) => `p${n}`));
+    expect(await punchStore.count()).toBe(0);
+  });
+
+  it('checks in with an empty request', async () => {
+    const answer = vi.fn((_body: SyncInput) => ({ received: [] }));
+    await sendSaved(apiWith(answer));
+    expect(answer.mock.calls[0][0]).toEqual({ sentAt: expect.any(String), pendingCount: 0, punches: [] });
+  });
+
+  it('deletes only the ids in received', async () => {
+    for (const n of [1, 2, 3]) await punchStore.add(saved(n));
+    await sendSaved(apiWith(() => ({ received: ['p2', 'someone-else'] })));
+    expect((await punchStore.list()).map((p) => p.id)).toEqual(['p1', 'p3']);
+  });
+
+  it.each([
+    ['network', () => unreachable()],
+    ['server', () => { throw new ApiError(500, 'INTERNAL', 'x'); }],
+    ['revoked', () => { throw new ApiError(401, 'DEVICE_REVOKED', 'x'); }],
+    ['unknown answer', () => undefined],
+  ])('keeps every punch after an error (%s)', async (_name, answer) => {
+    await punchStore.add(saved(1));
+    await expect(sendSaved(apiWith(answer))).rejects.toThrow();
+    expect(await punchStore.count()).toBe(1);
+  });
+
+  it('sends saved punches when the connection returns and applies them once', async () => {
+    kioskCache.pinKey.clear();
+    let online = true;
+    openKiosk(() => (online ? undefined : unreachable()));
+    await waitFor(() => expect(kioskCache.pinKey.get()).not.toBeNull());
+    online = false;
+    act(() => void window.dispatchEvent(new Event('offline')));
+    await makePunch();
+    await screen.findByText('Clock in saved on this tablet');
+    online = true;
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(syncText()).toHaveTextContent('Unsynced punches: 0'));
+    expect(syncText()).not.toHaveTextContent('No connection');
+    expect(await screen.findByText(/^since/)).toBeInTheDocument();
+  });
+
+  it('keeps punches through a revoked device and sends them after pairing again', async () => {
+    await punchStore.add(saved(1));
+    let revoked = true;
+    const { bodies } = openKiosk((req) => {
+      if (revoked && req.path.startsWith('/kiosk/')) throw new ApiError(401, 'DEVICE_REVOKED', 'x');
+    });
+    expect(await screen.findByText(/1 saved punch is still on this tablet/)).toBeInTheDocument();
+    expect(kioskCache.staff.get()).toBeNull();
+    revoked = false;
+    fireEvent.change(screen.getByLabelText('Pairing code'), { target: { value: MOCK_KIOSK.pairingCode } });
+    fireEvent.change(screen.getByLabelText('Tablet name'), { target: { value: 'Counter' } });
+    fireEvent.click(button('Pair tablet'));
+    await waitFor(async () => expect(await punchStore.count()).toBe(0));
+    expect(bodies<SyncInput>('/kiosk/punches/sync').at(-1)!.punches.map((p) => p.id)).toEqual(['p1']);
+  });
+
+  it('saves the punch being made when the device turns out to be revoked', async () => {
+    openKiosk((req) => {
+      if (req.path === '/kiosk/punch') throw new ApiError(401, 'DEVICE_REVOKED', 'x');
+    });
+    await makePunch();
+    expect(await screen.findByRole('heading', { name: 'Pair this tablet' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/punch for Sam Staff is saved/);
+    expect(await punchStore.count()).toBe(1);
+  });
+});
+
+describe('warnings', () => {
+  it.each([
+    [SYNC_WARNING_MS + 60_000, true],
+    [SYNC_WARNING_MS - 60_000, false],
+  ])('after %i ms without a sync, warning shown: %s', async (age, shown) => {
+    kioskCache.syncedAt.set(Date.now() - age);
+    openKiosk();
+    await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
+    expect(/not synced for more than 24 hours/.test(syncText().textContent!)).toBe(shown);
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])('persistent storage granted %s: warning shown %s', async (granted, shown) => {
+    const persist = vi.fn(async () => granted);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { storage: { persisted: async () => false, persist } }));
+    openKiosk(() => undefined);
+    await waitFor(() => expect(persist).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(/did not promise to keep/.test(syncText().textContent!)).toBe(shown);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('saved punch storage', () => {
+  it('still works, with its punches, after a newer app version upgraded it', async () => {
+    await punchStore.add(saved(1));
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 7);
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+    await punchStore.add(saved(2));
+    expect((await punchStore.list()).map((p) => p.id)).toEqual(['p1', 'p2']);
+  });
+
+  it('never overwrites a saved punch', async () => {
+    await punchStore.add(saved(1));
+    await expect(punchStore.add({ ...saved(1), action: 'out' })).rejects.toBeTruthy();
+    expect((await punchStore.list())[0].action).toBe('in');
+  });
+});

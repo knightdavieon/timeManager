@@ -13,6 +13,8 @@ export interface ApiRequest {
   deviceToken?: string | null;
   /** Resolve with the raw response as a Blob, for images. */
   blob?: boolean;
+  /** Give up after this long, with NETWORK_ERROR. The server may still have acted on the request. */
+  timeoutMs?: number;
 }
 
 /** A transport performs one request and resolves with the parsed JSON body (undefined for 204), or a Blob if asked. */
@@ -69,6 +71,7 @@ export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch =
     if (req.token) headers['Authorization'] = `Bearer ${req.token}`;
     if (req.deviceToken) headers['X-Device-Token'] = req.deviceToken;
 
+    const unreachable = () => new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection.');
     let res: Response;
     try {
       res = await fetchImpl(baseUrl + req.path, {
@@ -77,11 +80,17 @@ export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch =
         body: req.body === undefined ? undefined : JSON.stringify(req.body),
         // A replaced logo keeps its address, so check for a newer one.
         ...(req.blob ? { cache: 'no-cache' as const } : {}),
+        ...(req.timeoutMs ? { signal: AbortSignal.timeout(req.timeoutMs) } : {}),
       });
     } catch {
-      throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection.');
+      throw unreachable();
     }
     if (req.blob && res.ok) return res.blob();
-    return parseResponse(res);
+    try {
+      return await parseResponse(res);
+    } catch (err) {
+      // The connection dropped, or time ran out, part way through the answer.
+      throw err instanceof ApiError ? err : unreachable();
+    }
   };
 }

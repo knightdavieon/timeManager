@@ -178,7 +178,119 @@ describe('owner timesheet', () => {
   });
 });
 
+describe('owner timesheet checks', () => {
+  it('shows lateness, sync marks and received times in Manila time', async () => {
+    const entry = { userId: 'u-staff', deviceId: 'd', autoClosed: false };
+    owner('timesheet', (req) =>
+      req.path.startsWith('/timesheet')
+        ? [
+            {
+              staffId: 'u-staff',
+              name: 'Sam Staff',
+              totalMinutes: 960,
+              entries: [
+                {
+                  ...entry,
+                  id: '1',
+                  clockIn: '2026-12-21T00:30:00Z',
+                  clockOut: '2026-12-21T08:00:00Z',
+                  clockInReceivedAt: '2026-12-21T03:15:00Z',
+                  clockOutReceivedAt: '2026-12-21T08:00:00Z',
+                  flags: ['SYNC_GAP', 'CLOCK_WRONG'],
+                  lateMinutes: 30,
+                },
+                {
+                  ...entry,
+                  id: '2',
+                  clockIn: '2026-12-22T00:00:00Z',
+                  clockOut: null,
+                  clockInReceivedAt: '2026-12-22T00:00:00Z',
+                  clockOutReceivedAt: null,
+                  flags: [],
+                  lateMinutes: null,
+                },
+              ],
+            },
+          ]
+        : undefined,
+    );
+    const sam = within(await screen.findByRole('region', { name: 'Sam Staff' }));
+    const [, late, normal] = sam.getAllByRole('row');
+    expect(late).toHaveTextContent('Late by 30 minutes');
+    expect(late).toHaveTextContent('Sent more than 1 hour after the punch');
+    expect(late).toHaveTextContent('Tablet clock was wrong');
+    expect(late).toHaveTextContent(/8:30.*AM.*Received Dec 21, 2026.*11:15.*AM/);
+    expect(normal).not.toHaveTextContent(/Late|Sent more|clock was wrong/);
+  });
+});
+
+describe('owner punch issues', () => {
+  const issue = (name: RegExp) => within(screen.getByRole('row', { name }));
+
+  async function decide(name: RegExp, action: 'Approve' | 'Reject') {
+    const user = userEvent.setup();
+    await user.click(issue(name).getByRole('button', { name: action }));
+    await user.click(issue(name).getByRole('button', { name: `Yes, ${action.toLowerCase()}` }));
+  }
+
+  it('explains a conflict and keeps the punch open, then approves in order', async () => {
+    const { calls } = owner('punch-issues');
+    expect(await screen.findByText(/The PIN was wrong/)).toBeInTheDocument();
+    await decide(/Clock out/, 'Approve');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/does not fit the hours already recorded/);
+    expect(issue(/Clock out/).getByRole('button', { name: 'Approve' })).toBeEnabled();
+
+    await decide(/Clock in/, 'Approve');
+    const decided = within(await screen.findByRole('region', { name: 'Already decided' }));
+    expect(decided.getByText('Approved')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await decide(/Clock out/, 'Approve');
+    expect(await screen.findByText('Nothing to check.')).toBeInTheDocument();
+    expect(calls('POST', '/punch-issues').map((r) => r.path)).toEqual([
+      '/punch-issues/i-sam-out/approve',
+      '/punch-issues/i-sam-in/approve',
+      '/punch-issues/i-sam-out/approve',
+    ]);
+  });
+
+  it('rejects only after confirmation and keeps the record', async () => {
+    const { calls } = owner('punch-issues');
+    await screen.findByText(/The PIN was wrong/);
+    await userEvent.setup().click(issue(/Clock in/).getByRole('button', { name: 'Reject' }));
+    expect(calls('POST', '/punch-issues')).toHaveLength(0);
+    await userEvent.setup().click(button('Yes, reject'));
+    expect(await screen.findByText('Rejected')).toBeInTheDocument();
+  });
+
+  it('reloads the list when a punch was already decided elsewhere', async () => {
+    const { calls } = owner('punch-issues', (req) => {
+      if (req.method === 'POST') throw new ApiError(409, 'ALREADY_DECIDED', 'x');
+    });
+    await screen.findByText(/The PIN was wrong/);
+    await decide(/Clock in/, 'Reject');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already approved or rejected/);
+    expect(calls('GET', '/punch-issues')).toHaveLength(2);
+  });
+});
+
 describe('owner devices', () => {
+  it('shows the last sync and how many punches were still on the tablet', async () => {
+    const device = { createdAt: '2026-12-01T01:00:00Z', lastSeenAt: null, revoked: false };
+    owner('devices', (req) =>
+      req.method === 'GET' && req.path === '/devices'
+        ? [
+            { ...device, id: 'a', name: 'Counter', lastSyncAt: '2026-12-21T01:05:00Z', pendingCount: 3 },
+            { ...device, id: 'b', name: 'Kitchen', lastSyncAt: null, pendingCount: null },
+          ]
+        : undefined,
+    );
+    const counter = await screen.findByRole('row', { name: /Counter/ });
+    expect(counter).toHaveTextContent(/Dec 21, 2026.*9:05.*AM/);
+    expect(within(counter).getByRole('cell', { name: '3' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Kitchen/ })).toHaveTextContent('Unknown');
+  });
+
+
   it('shows a pairing code with its expiry, then hides it once expired', async () => {
     vi.useFakeTimers();
     owner('devices');

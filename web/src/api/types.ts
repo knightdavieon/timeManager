@@ -35,7 +35,18 @@ export interface TimeEntry {
   deviceId: string;
   /** The server closed this entry because nobody clocked out. */
   autoClosed: boolean;
+  /** When the server got each punch. Later than the punch itself if it was saved on the tablet. */
+  clockInReceivedAt: string | null;
+  clockOutReceivedAt: string | null;
+  flags: SyncFlag[];
+  /** Minutes after the scheduled start, or null when not late. */
+  lateMinutes: number | null;
 }
+
+/** SYNC_GAP: received over an hour after the punch. CLOCK_WRONG: the tablet's clock was over 5 minutes off. */
+export type SyncFlag = 'SYNC_GAP' | 'CLOCK_WRONG';
+
+export type PunchAction = 'in' | 'out';
 
 export interface Shift {
   id: string;
@@ -104,6 +115,9 @@ export interface Device {
   createdAt: string;
   lastSeenAt: string | null;
   revoked: boolean;
+  lastSyncAt: string | null;
+  /** Punches still on the tablet at its last sync. */
+  pendingCount: number | null;
 }
 
 export interface PairingCode {
@@ -123,8 +137,53 @@ export interface WhoIsIn {
 
 export interface PunchResult {
   staffName: string;
-  action: 'in' | 'out';
+  action: PunchAction;
   at: string;
+}
+
+/** RSA-OAEP SHA-256 public key: SPKI, base64. */
+export interface PinKey {
+  id: string;
+  publicKey: string;
+}
+
+export interface KioskConfig {
+  pinKey: PinKey;
+  serverTime: string;
+}
+
+/** A punch saved on the tablet, in the shape the sync endpoint takes. */
+export interface SavedPunch {
+  id: string;
+  staffId: string;
+  action: PunchAction;
+  punchedAt: string;
+  pinKeyId: string;
+  encryptedPin: string;
+}
+
+export interface SyncInput {
+  sentAt: string;
+  /** How many stay on the tablet after this request. */
+  pendingCount: number;
+  punches: SavedPunch[];
+}
+
+export type PunchIssueReason = 'WRONG_PIN' | 'UNMATCHED' | 'STAFF_INACTIVE' | 'FUTURE_TIME' | 'UNKNOWN_KEY';
+
+export interface PunchIssue {
+  id: string;
+  staffId: string;
+  staffName: string;
+  action: PunchAction;
+  punchedAt: string;
+  receivedAt: string;
+  deviceId: string;
+  reason: PunchIssueReason;
+  flags: SyncFlag[];
+  status: 'open' | 'approved' | 'rejected';
+  decidedBy: string | null;
+  decidedAt: string | null;
 }
 
 export interface TimesheetRow {

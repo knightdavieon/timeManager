@@ -36,7 +36,10 @@ export function isDeviceError(err: unknown): boolean {
   return err instanceof ApiError && (err.code === 'DEVICE_NOT_PAIRED' || err.code === 'DEVICE_REVOKED');
 }
 
-/** True when the server definitely turned the request down, so no punch was recorded. */
+/**
+ * True when the server definitely turned the request down, so no punch was recorded.
+ * HTTP_ERROR is an answer without the contract's error body, so it may not be from our server at all.
+ */
 export function wasRejected(err: unknown): boolean {
-  return err instanceof ApiError && err.status >= 400 && err.status < 500;
+  return err instanceof ApiError && err.status >= 400 && err.status < 500 && err.code !== 'HTTP_ERROR';
 }

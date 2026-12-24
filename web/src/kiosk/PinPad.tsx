@@ -7,13 +7,14 @@ export const PIN_IDLE_MS = 30_000;
 
 interface Props {
   staffName: string;
+  prompt: string;
   busy: boolean;
   error: string | null;
   onSubmit: (pin: string) => void;
   onCancel: () => void;
 }
 
-export function PinPad({ staffName, busy, error, onSubmit, onCancel }: Props) {
+export function PinPad({ staffName, prompt, busy, error, onSubmit, onCancel }: Props) {
   const [pin, setPin] = useState('');
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export function PinPad({ staffName, busy, error, onSubmit, onCancel }: Props) {
   return (
     <section className="card pin-card">
       <h1>Hi, {staffName}</h1>
-      <p className="muted">Enter your PIN to clock in or out.</p>
+      <p className="muted">{prompt}</p>
       <p className="pin-dots" role="img" aria-label={`${pin.length} digits entered`}>
         {'●'.repeat(pin.length) || '\u00a0'}
       </p>
