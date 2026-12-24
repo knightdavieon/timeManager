@@ -1,15 +1,18 @@
 # Sprint board
-Current batch: 6 (Milestone 1, offline kiosk)
+Current batch: 7 (Milestone 1, punch rules and clock-out alert)
 
 ## To do
+- [ ] B12 (backend) Unanswered punches saved for review; no overlapping hours
+- [ ] B13 (backend) Missed clock-out alert by Telegram
+- [ ] F13 (frontend) Save unanswered punches; review screen for them
 
 ## In progress
 ## Review
-- [ ] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
-- [ ] F11 (frontend) Installable offline kiosk with saved punches
-- [ ] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
 
 ## Done
+- [x] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
+- [x] F11 (frontend) Installable offline kiosk with saved punches
+- [x] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
 - [x] B9 (backend) Bulk shifts: add, copy week, change times, delete, with preview
 - [x] B10 (backend) Logo upload, view and removal
 - [x] F8 (frontend) Rename to TimeManager and warm peach colours

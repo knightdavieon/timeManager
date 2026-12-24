@@ -197,3 +197,23 @@ Owner review (owner only)
 
 Devices
 - GET /devices adds lastSyncAt and pendingCount.
+
+## Offline kiosk: additions
+
+Unanswered In/Out
+- In sync, action may also be "unknown". Such a punch is held with reason
+  NO_ACTION, unless its PIN is wrong (WRONG_PIN).
+- POST /punch-issues/:id/approve accepts { action?: "in"|"out" }. It is
+  required when the punch's action is "unknown", otherwise ignored.
+  Missing: VALIDATION_ERROR (400).
+
+No overlapping hours
+- Time entries of the same person never overlap.
+- A saved "in" earlier than an existing entry is held with reason OVERLAP,
+  unless its "out" is in the same request and ends no later than that
+  entry starts. Then both are applied.
+- Any other saved punch that would cause an overlap is held with OVERLAP.
+- Approving an "in" that is earlier than an existing entry also approves
+  the person's held "out" that follows it and ends before that entry
+  starts. With no such "out": PUNCH_CONFLICT (409), and nothing changes.
+- Any approval that would cause an overlap returns PUNCH_CONFLICT (409).
