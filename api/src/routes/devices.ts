@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { ApiError } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { getPinKey } from '../pinKey';
 import { newDeviceToken, newPairingCode, sha256 } from '../tokens';
 
 const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;
@@ -18,6 +19,7 @@ export const devicesRouter = Router();
 devicesRouter.post('/devices/pair', async (req, res, next) => {
   try {
     const { code, name } = pairSchema.parse(req.body);
+    const pinKey = await getPinKey(); // first, so that a failure here does not use up the code
     const now = new Date();
     // Claim the code in one conditional update so two tablets cannot both use it.
     const { count } = await prisma.pairingCode.updateMany({
@@ -32,7 +34,7 @@ devicesRouter.post('/devices/pair', async (req, res, next) => {
     }
     const deviceToken = newDeviceToken();
     await prisma.device.create({ data: { name, tokenHash: sha256(deviceToken), lastSeenAt: now } });
-    res.status(201).json({ deviceToken });
+    res.status(201).json({ deviceToken, pinKey });
   } catch (err) {
     next(err);
   }
@@ -62,6 +64,8 @@ devicesRouter.get('/devices', async (_req, res, next) => {
         createdAt: d.createdAt,
         lastSeenAt: d.lastSeenAt,
         revoked: d.revokedAt !== null,
+        lastSyncAt: d.lastSyncAt,
+        pendingCount: d.pendingCount,
       })),
     );
   } catch (err) {

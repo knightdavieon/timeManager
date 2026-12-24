@@ -47,7 +47,7 @@ export function TimesheetPage() {
             {row.entries.length === 0 ? (
               <p className="muted">No entries for these dates.</p>
             ) : (
-              <EntriesTable entries={row.entries} label={`Entries for ${row.name}`} />
+              <EntriesTable entries={row.entries} label={`Entries for ${row.name}`} showChecks />
             )}
             {row.entries.some((e) => !e.clockOut) && (
               <p className="notice">{row.name} has not clocked out of an entry, so this total is not final.</p>

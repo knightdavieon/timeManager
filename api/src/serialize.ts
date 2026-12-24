@@ -1,4 +1,5 @@
 import type { Shift, TimeEntry, User } from '@prisma/client';
+import { parseFlags } from './flags';
 
 export type Role = 'owner' | 'staff';
 
@@ -11,7 +12,8 @@ export function toShiftDto(s: Shift) {
   return { id: s.id, staffId: s.staffId, start: s.start, end: s.end, note: s.note };
 }
 
-export function toTimeEntryDto(e: TimeEntry) {
+/** Use toTimeEntryDtos (late.ts), which works out lateMinutes. */
+export function toTimeEntryDto(e: TimeEntry, lateMinutes: number | null) {
   return {
     id: e.id,
     userId: e.userId,
@@ -19,5 +21,9 @@ export function toTimeEntryDto(e: TimeEntry) {
     clockOut: e.clockOut,
     deviceId: e.deviceId,
     autoClosed: e.autoClosed,
+    clockInReceivedAt: e.clockInReceivedAt,
+    clockOutReceivedAt: e.clockOutReceivedAt,
+    flags: parseFlags(e.flags),
+    lateMinutes,
   };
 }

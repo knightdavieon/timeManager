@@ -152,6 +152,10 @@ describe('GET /api/timesheet', () => {
       clockOut: '2026-12-01T02:30:30.000Z',
       deviceId: null,
       autoClosed: false,
+      clockInReceivedAt: null,
+      clockOutReceivedAt: null,
+      flags: [],
+      lateMinutes: null,
     });
     expect(res.body[0].entries[2].clockOut).toBeNull();
     expect(res.body[1]).toEqual({ staffId: ben.id, name: 'ben', entries: [], totalMinutes: 0 });

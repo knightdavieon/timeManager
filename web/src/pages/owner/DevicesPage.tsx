@@ -69,12 +69,19 @@ export function DevicesPage() {
         {devices.loading && !devices.data && <p className="muted">Loading tablets…</p>}
         {devices.data?.length === 0 && <p className="muted">No tablets paired yet.</p>}
         {!!devices.data?.length && (
+          <p className="muted">
+            Unsynced punches are those still on the tablet at its last sync. Punches saved since then are not counted.
+          </p>
+        )}
+        {!!devices.data?.length && (
           <table>
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Paired</th>
                 <th>Last seen</th>
+                <th>Last sync</th>
+                <th>Unsynced punches</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -85,6 +92,8 @@ export function DevicesPage() {
                   <td>{d.name}</td>
                   <td>{formatManilaDateTime(d.createdAt)}</td>
                   <td>{d.lastSeenAt ? formatManilaDateTime(d.lastSeenAt) : 'Never'}</td>
+                  <td>{d.lastSyncAt ? formatManilaDateTime(d.lastSyncAt) : 'Never'}</td>
+                  <td>{d.lastSyncAt ? (d.pendingCount ?? 'Unknown') : 'Unknown'}</td>
                   <td>{d.revoked ? 'Revoked' : 'Active'}</td>
                   <td>
                     {!d.revoked && (

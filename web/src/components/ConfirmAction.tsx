@@ -5,16 +5,18 @@ interface Props {
   question: string;
   confirmLabel: string;
   disabled?: boolean;
+  tone?: 'danger' | 'normal';
   onConfirm: () => void;
 }
 
 /** A button that asks before it acts. */
-export function ConfirmAction({ label, question, confirmLabel, disabled, onConfirm }: Props) {
+export function ConfirmAction({ label, question, confirmLabel, disabled, tone = 'danger', onConfirm }: Props) {
+  const className = tone === 'danger' ? 'danger' : undefined;
   const [asking, setAsking] = useState(false);
 
   if (!asking) {
     return (
-      <button type="button" className="danger" disabled={disabled} onClick={() => setAsking(true)}>
+      <button type="button" className={className} disabled={disabled} onClick={() => setAsking(true)}>
         {label}
       </button>
     );
@@ -24,7 +26,7 @@ export function ConfirmAction({ label, question, confirmLabel, disabled, onConfi
       <p>{question}</p>
       <button
         type="button"
-        className="danger"
+        className={className}
         disabled={disabled}
         onClick={() => {
           setAsking(false);

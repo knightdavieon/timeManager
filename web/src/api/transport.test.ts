@@ -55,4 +55,20 @@ describe('createFetchTransport', () => {
       code: 'NETWORK_ERROR',
     });
   });
+
+  it('gives up after timeoutMs, also while the answer is still arriving', async () => {
+    const hang = (_url: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)));
+    const stall = async (_url: unknown, init?: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start: (c) => init!.signal!.addEventListener('abort', () => c.error(init!.signal!.reason)),
+        }),
+      );
+    for (const fetchImpl of [hang, stall]) {
+      await expect(
+        createFetchTransport('/api', fetchImpl as typeof fetch)({ method: 'POST', path: '/kiosk/punch', timeoutMs: 20 }),
+      ).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' });
+    }
+  });
 });

@@ -8,18 +8,19 @@ datasource db {
 }
 
 model User {
-  id           String      @id @default(cuid())
+  id           String       @id @default(cuid())
   name         String
-  email        String      @unique
+  email        String       @unique
   passwordHash String
-  role         String      @default("staff") // "owner" | "staff"
-  active       Boolean     @default(true)
+  role         String       @default("staff") // "owner" | "staff"
+  active       Boolean      @default(true)
   pinHash      String?
-  tokenVersion Int         @default(0) // raised to invalidate every token issued before
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  tokenVersion Int          @default(0) // raised to invalidate every token issued before
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
   shifts       Shift[]
   timeEntries  TimeEntry[]
+  decisions    KioskPunch[]
 
   @@map("users")
 }
@@ -44,8 +45,14 @@ model TimeEntry {
   clockIn    DateTime
   clockOut   DateTime?
   autoClosed Boolean   @default(false)
-  deviceId   String? // device used to clock in
-  device     Device?   @relation(fields: [deviceId], references: [id])
+
+  clockInReceivedAt  DateTime? // when the server got each punch; null for automatic and older ones
+  clockOutReceivedAt DateTime?
+  flags              String    @default("") // comma-separated: SYNC_GAP, CLOCK_WRONG
+  autoCloseDueAt     DateTime? // set by automatic closing: the latest time a real clock-out may have
+
+  deviceId String? // device used to clock in
+  device   Device? @relation(fields: [deviceId], references: [id])
 
   // The migration also adds a partial unique index (Prisma cannot express it):
   // at most one open entry (clockOut IS NULL) per user.
@@ -55,14 +62,17 @@ model TimeEntry {
 }
 
 model Device {
-  id          String       @id @default(cuid())
-  name        String
-  tokenHash   String       @unique // SHA-256 of the device token
-  createdAt   DateTime     @default(now())
-  lastSeenAt  DateTime?
-  revokedAt   DateTime?
-  timeEntries TimeEntry[]
-  pinFailures PinFailure[]
+  id           String       @id @default(cuid())
+  name         String
+  tokenHash    String       @unique // SHA-256 of the device token
+  createdAt    DateTime     @default(now())
+  lastSeenAt   DateTime?
+  revokedAt    DateTime?
+  lastSyncAt   DateTime?
+  pendingCount Int          @default(0) // punches still on the tablet after its last sync
+  timeEntries  TimeEntry[]
+  pinFailures  PinFailure[]
+  punches      KioskPunch[]
 
   @@map("devices")
 }
@@ -96,4 +106,36 @@ model Logo {
   updatedAt   DateTime @updatedAt
 
   @@map("logos")
+}
+
+// The RSA key pair tablets encrypt offline PINs with. Created once and kept: replacing it would
+// leave punches already saved on tablets unreadable. Never return or log privateKey.
+model PinKey {
+  id         String   @id @default(cuid())
+  publicKey  String // SPKI, base64
+  privateKey String // PKCS #8, PEM
+  createdAt  DateTime @default(now())
+
+  @@map("pin_keys")
+}
+
+// Every punch that came with an id, online or synced, so that no id is ever applied twice.
+// Those that could not be applied are the owner's punch issues. PINs are never stored here.
+model KioskPunch {
+  id          String    @id // the tablet's UUID, lower case
+  staffId     String // as sent; not a relation, because a held punch may name an unknown id
+  action      String // "in" | "out"
+  punchedAt   DateTime
+  receivedAt  DateTime
+  deviceId    String
+  device      Device    @relation(fields: [deviceId], references: [id])
+  flags       String    @default("")
+  status      String // "applied" | "open" | "approved" | "rejected"
+  reason      String? // why it was held; null when applied straight away
+  decidedById String?
+  decidedBy   User?     @relation(fields: [decidedById], references: [id])
+  decidedAt   DateTime?
+
+  @@index([status, punchedAt])
+  @@map("kiosk_punches")
 }

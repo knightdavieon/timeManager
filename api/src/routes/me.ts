@@ -4,7 +4,7 @@ import { prisma } from '../db';
 import { hashPassword, passwordSchema, verifyPassword } from '../auth';
 import { ApiError } from '../errors';
 import { requireAuth } from '../middleware/auth';
-import { toTimeEntryDto } from '../serialize';
+import { toTimeEntryDtos } from '../late';
 import { overlapsRange, rangeSchema } from '../validation';
 
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: passwordSchema });
@@ -48,7 +48,7 @@ meRouter.get('/me/entries', async (req, res, next) => {
       where: { userId: req.user!.id, ...overlapsRange(range) },
       orderBy: { clockIn: 'asc' },
     });
-    res.json(entries.map(toTimeEntryDto));
+    res.json(await toTimeEntryDtos(entries));
   } catch (err) {
     next(err);
   }

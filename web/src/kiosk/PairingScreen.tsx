@@ -3,6 +3,7 @@ import { apiMode } from '../api';
 import { MOCK_KIOSK } from '../api/mock';
 import { Brand } from '../branding/Logo';
 import { pairingErrorMessage } from './errors';
+import { usePendingCount } from './useSync';
 
 interface Props {
   notice: string | null;
@@ -14,6 +15,7 @@ export function PairingScreen({ notice, onPair }: Props) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { pending } = usePendingCount();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -40,6 +42,12 @@ export function PairingScreen({ notice, onPair }: Props) {
         <Brand />
         <h1>Pair this tablet</h1>
         <p className="muted">Ask the owner for a pairing code. Each code works once and expires after 10 minutes.</p>
+        {!!pending && (
+          <p className="notice">
+            {pending} saved {pending === 1 ? 'punch is' : 'punches are'} still on this tablet. They will be sent after
+            you pair it. Do not clear this browser’s data.
+          </p>
+        )}
         <label>
           Pairing code
           <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" disabled={submitting} />

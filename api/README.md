@@ -12,8 +12,33 @@ npm run db:deploy            # create dev.db from the migrations
 npm run seed                 # create the first owner account (skips if it exists)
 ```
 
-After pulling changes that add a migration (such as the logo), run `npx prisma generate` and
-`npm run db:deploy` again.
+After pulling changes that add a migration (such as the logo or the offline kiosk), run
+`npx prisma generate` and `npm run db:deploy` again.
+
+### Updating to the offline kiosk release
+1. Stop the API and copy the database file (`prisma/dev.db`, or the file in your `DATABASE_URL`)
+   somewhere safe.
+2. Get the new code, then in `api/`: `npm ci`, `npx prisma generate`, `npm run db:deploy`,
+   `npm run build`.
+3. Start the API. The first start creates the key pair for offline PINs. There is nothing to set
+   in `.env`, and paired tablets stay paired.
+
+### Rolling it back to v0.9.0
+The migration only adds tables and columns, so v0.9.0 runs on the new database. **Keep the
+database as it is**; nothing in it has to be undone.
+1. Stop the API and copy the database file.
+2. `git checkout v0.9.0`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
+   Do not run `prisma migrate dev` or `migrate reset`: they can erase the database.
+
+While on v0.9.0:
+- Open punch issues are kept but not shown, and do not count in hours. Decide them first if you can.
+- Tablets cannot sync, so saved punches stay on them until you update again.
+- Punch ids are ignored, so a retried online punch can count twice.
+
+Restore the copy from before the update only if the database itself is damaged. That loses
+everything recorded since, including punches the tablets have already deleted. It also loses the key
+pair: after updating again a new one is made, and punches still saved with the old key are held as
+`UNKNOWN_KEY` for the owner to decide.
 
 ## Run
 ```bash
@@ -44,7 +69,7 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   for a correct PIN. A successful punch does not reset the count.
 - An owner password reset invalidates every token that staff member already had (they get
   `UNAUTHORIZED`). Changing your own password keeps your existing sessions.
-- Punches, automatic closing and deactivation are handled one at a time inside the process, so
+- Punches, sync, approvals, automatic closing and deactivation are handled one at a time inside the process, so
   run a single API instance.
 
 ## Bulk shifts
@@ -76,6 +101,26 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   change closed entries.
 - Limit: run one API instance. A second one would not overwrite a clock-out with an automatic one,
   but punches and deactivations on different instances would no longer be kept in order.
+
+## Offline punches
+- The RSA key pair (2048 bits) is made once and kept in `pin_keys`. Database copies contain the
+  private key, so keep them private. The PIN is encrypted as plain UTF-8 digits.
+- Every punch with an id is recorded in `kiosk_punches`, in the same transaction as its time entry,
+  so an id counts once whether it comes online, by sync, or both. PINs are never stored there.
+- A repeated online punch returns the first result without checking the PIN again. If that id came
+  by sync and is held or rejected, it gets `VALIDATION_ERROR` instead.
+- A punch that is malformed, could not be saved, or reuses an id for another person is left out of
+  `received` and added to the device's `pendingCount`.
+- If several reasons apply, the first of `UNKNOWN_KEY`, `WRONG_PIN`, `STAFF_INACTIVE`,
+  `FUTURE_TIME`, `UNMATCHED` is given. Unknown staff and staff without a PIN are `WRONG_PIN`.
+- `FUTURE_TIME` allows 5 minutes, the same as `CLOCK_WRONG`, because tablet clocks run slightly off.
+- A punch is matched to the entries as they were at its `punchedAt`. One that falls inside, or would
+  overlap, finished work is held as `UNMATCHED`.
+- A clock-in whose automatic closing time has already passed is saved as closed (`autoClosed`), and
+  its real clock-out replaces that. So approve a held clock-in before its clock-out. Until then its
+  automatic end can overlap a later entry of that day and count those minutes twice.
+- `lateMinutes` is worked out on every read from the current shifts, in whole minutes rounded down.
+  Editing a past shift changes it, and entries from before this release get it too.
 
 ## Date ranges and totals
 - `from` and `to` are optional ISO 8601 date-times with `Z` or an offset. A plain date is

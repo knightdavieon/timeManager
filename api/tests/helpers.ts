@@ -8,11 +8,13 @@ export const app = createApp();
 export async function resetDb() {
   await prisma.timeEntry.deleteMany();
   await prisma.pinFailure.deleteMany();
+  await prisma.kioskPunch.deleteMany();
   await prisma.device.deleteMany();
   await prisma.pairingCode.deleteMany();
   await prisma.shift.deleteMany();
   await prisma.user.deleteMany();
   await prisma.logo.deleteMany();
+  await prisma.pinKey.deleteMany();
 }
 
 export async function createUser(opts: { email: string; role: 'owner' | 'staff'; password?: string; active?: boolean }) {
