@@ -1,23 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, type Api, type KioskStaff, type PunchResult, type WhoIsIn } from '../api';
+import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult, type WhoIsIn } from '../api';
 import { Brand } from '../branding/Logo';
 import { formatManilaDateTime } from '../time';
-import { isDeviceError, kioskErrorMessage, wasRejected } from './errors';
-import { PinPad } from './PinPad';
+import { isDeviceError, kioskErrorMessage } from './errors';
+import { kioskCache, type CacheItem } from './kioskCache';
+import { PIN_IDLE_MS, PinPad } from './PinPad';
+import { savePunch, submitPunch, type PunchDraft } from './submitPunch';
+import { SyncStatus } from './SyncStatus';
+import { useAppInstall, useStorageRefused } from './useAppInstall';
+import { useSync } from './useSync';
 
 /** How long the punch result stays up before the next person's turn. */
 export const RESULT_MS = 8_000;
+/** How long to wait for "in or out?" before saying the punch was not saved. */
+export const ASK_MS = 60_000;
+/** Keeps the names and PIN key fresh, so they are ready when the connection drops. */
+const REFRESH_MS = 10 * 60_000;
 
-type Step = { view: 'names' } | { view: 'pin'; staff: KioskStaff } | { view: 'result'; result: PunchResult };
+type Step =
+  | { view: 'names' }
+  /** Without a connection: asked before the PIN. */
+  | { view: 'action'; staff: KioskStaff }
+  | { view: 'pin'; staff: KioskStaff; action?: PunchAction }
+  /** The online try failed: asked after the PIN, so the punch can be saved. */
+  | { view: 'ask'; staff: KioskStaff; draft: PunchDraft }
+  | { view: 'result'; result: PunchResult; asked?: PunchAction }
+  | { view: 'saved'; staff: KioskStaff; action: PunchAction; punchedAt: string };
 
 interface Props {
   api: Api;
-  onDeviceRejected: (err: unknown) => void;
+  /** `note` says what happened to a punch that was being made at that moment. */
+  onDeviceRejected: (err: unknown, note?: string) => void;
 }
 
-/** Loads a kiosk list, ignoring answers that arrive after a newer request. */
-function useKioskList<T>(load: () => Promise<T[]>, onDeviceRejected: (err: unknown) => void) {
-  const [items, setItems] = useState<T[] | null>(null);
+const VERB: Record<PunchAction, string> = { in: 'Clock in', out: 'Clock out' };
+
+const notSaved = (name: string, punchedAt: string) =>
+  `The punch for ${name} was NOT saved, and the server did not confirm it. Write down the time, ${formatManilaDateTime(punchedAt)}, and tell the owner.`;
+
+function ActionChoice({ disabled, onChoose }: { disabled?: boolean; onChoose: (action: PunchAction) => void }) {
+  return (
+    <div className="punch-choice">
+      {(['in', 'out'] as const).map((action) => (
+        <button key={action} type="button" className="primary" disabled={disabled} onClick={() => onChoose(action)}>
+          {VERB[action]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Loads a kiosk list, ignoring answers that arrive after a newer request. Starts with the last known one. */
+function useKioskList<T>(load: () => Promise<T[]>, cache: CacheItem<T[]>, onDeviceError: (err: unknown) => void) {
+  const [items, setItems] = useState<T[] | null>(cache.get);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const latest = useRef(0);
@@ -28,15 +63,18 @@ function useKioskList<T>(load: () => Promise<T[]>, onDeviceRejected: (err: unkno
     try {
       const next = await load();
       if (id !== latest.current) return;
+      // For example a Wi-Fi login page that answers every request.
+      if (!Array.isArray(next)) throw new ApiError(0, 'NETWORK_ERROR', 'Unexpected answer.');
       setItems(next);
+      cache.set(next);
       setError(null);
     } catch (err) {
       if (id !== latest.current) return;
-      if (isDeviceError(err)) onDeviceRejected(err);
+      if (isDeviceError(err)) onDeviceError(err);
       else setError(kioskErrorMessage(err));
     }
     setLoading(false);
-  }, [load, onDeviceRejected]);
+  }, [load, cache, onDeviceError]);
 
   useEffect(() => {
     void refresh();
@@ -49,12 +87,72 @@ function useKioskList<T>(load: () => Promise<T[]>, onDeviceRejected: (err: unkno
 }
 
 export function KioskHome({ api, onDeviceRejected }: Props) {
-  const staff = useKioskList(api.kioskStaff, onDeviceRejected);
-  const whoIsIn = useKioskList<WhoIsIn>(api.whoIsIn, onDeviceRejected);
+  /** From Enter until the punch is confirmed, saved, refused or reported as not saved. */
+  const inFlight = useRef(false);
+  /** The punch waiting for "in or out?". Taken once, so a double tap cannot answer twice. */
+  const held = useRef<PunchDraft | null>(null);
+  const mounted = useRef(true);
+  /** The device was refused while a punch was being made. Dealt with once that punch is safe. */
+  const refused = useRef<unknown>(null);
+
+  const onDeviceError = useCallback(
+    (err: unknown) => {
+      if (!isDeviceError(err) || !mounted.current) return;
+      if (inFlight.current) refused.current = err;
+      else onDeviceRejected(err);
+    },
+    [onDeviceRejected],
+  );
+
+  const staff = useKioskList(api.kioskStaff, kioskCache.staff, onDeviceError);
+  const whoIsIn = useKioskList<WhoIsIn>(api.whoIsIn, kioskCache.whoIsIn, onDeviceError);
+  const link = useSync(api, onDeviceError, whoIsIn.refresh);
+  const [canSave, setCanSave] = useState(() => kioskCache.pinKey.get() !== null);
   const [step, setStep] = useState<Step>({ view: 'names' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
+  const storageRefused = useStorageRefused();
+  // A message on the names screen counts as in use, so an update cannot wipe it.
+  useAppInstall(step.view === 'names' && !busy && !error);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const refreshPinKey = useCallback(async () => {
+    try {
+      const pinKey = (await api.kioskConfig())?.pinKey;
+      if (!mounted.current || !pinKey?.id || !pinKey.publicKey) return;
+      kioskCache.pinKey.set(pinKey);
+      setCanSave(true);
+    } catch (err) {
+      // The last known key stays in use.
+      onDeviceError(err);
+    }
+  }, [api, onDeviceError]);
+
+  useEffect(() => {
+    void refreshPinKey();
+  }, [refreshPinKey]);
+
+  const { offline } = link;
+  const refreshStaff = staff.refresh;
+  const refreshWhoIsIn = whoIsIn.refresh;
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    const refreshAll = () => {
+      void refreshStaff();
+      void refreshWhoIsIn();
+      void refreshPinKey();
+    };
+    if (wasOffline.current && !offline) refreshAll();
+    wasOffline.current = offline;
+    const timer = setInterval(refreshAll, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [offline, refreshStaff, refreshWhoIsIn, refreshPinKey]);
 
   const showNames = useCallback(() => {
     setError(null);
@@ -62,42 +160,88 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   }, []);
 
   useEffect(() => {
-    if (step.view !== 'result') return;
-    const timer = setTimeout(showNames, RESULT_MS);
+    if (step.view === 'names' || step.view === 'pin') return;
+    const timer =
+      step.view === 'ask'
+        ? setTimeout(() => void answer(step.staff, null), ASK_MS)
+        : setTimeout(showNames, step.view === 'action' ? PIN_IDLE_MS : RESULT_MS);
     return () => clearTimeout(timer);
+    // `answer` is left out on purpose: it only uses refs and stable functions, and must not restart the timer.
   }, [step, showNames]);
 
-  async function punch(person: KioskStaff, pin: string) {
-    // A punch toggles in/out, so a double tap must never send two.
+  // The server is back before the PIN was typed, so there is nothing to ask.
+  useEffect(() => {
+    if (!offline) setStep((s) => (s.view === 'action' ? { view: 'pin', staff: s.staff } : s));
+  }, [offline]);
+
+  /** The punch is dealt with. Only now act on a refused device, so it cannot interrupt one. */
+  function release(note?: string) {
+    inFlight.current = false;
+    setBusy(false);
+    if (refused.current && mounted.current) onDeviceRejected(refused.current, note);
+  }
+
+  /** Shows a punch as saved, or says plainly that it was not. Returns the same for the pairing screen. */
+  async function showKept(person: KioskStaff, punchedAt: string, savedAs: PunchAction | null): Promise<string> {
+    // First, so the result never appears next to an old count.
+    await link.recount();
+    if (savedAs) {
+      setStep({ view: 'saved', staff: person, action: savedAs, punchedAt });
+      return `The punch for ${person.name} is saved and will be checked after this tablet is paired again.`;
+    }
+    const note = notSaved(person.name, punchedAt);
+    setStep({ view: 'names' });
+    setError(note);
+    void whoIsIn.refresh();
+    return note;
+  }
+
+  async function punch(person: KioskStaff, pin: string, action?: PunchAction) {
+    // An online punch toggles in/out, so a double tap must never send two.
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    let note: string | undefined;
     try {
-      const result = await api.punch(person.id, pin);
-      setStep({ view: 'result', result });
-      void whoIsIn.refresh();
-    } catch (err) {
-      if (isDeviceError(err)) {
-        onDeviceRejected(err);
-      } else if (!wasRejected(err)) {
-        // No clear answer: the punch may have been saved, and repeating it would undo it.
-        setStep({ view: 'names' });
-        setError(
-          `We could not confirm the punch for ${person.name}. Refresh the “Who is in” list and check it before trying again.`,
-        );
+      const outcome = await submitPunch(api, link, person, pin, action);
+      if (outcome.kind === 'done') {
+        setStep({ view: 'result', result: outcome.result, asked: action });
         void whoIsIn.refresh();
       } else {
-        setError(kioskErrorMessage(err));
-        if (err instanceof ApiError && err.code === 'STAFF_INACTIVE') {
-          setStep({ view: 'names' });
-          void staff.refresh();
+        refused.current ??= outcome.deviceError ?? null;
+        if (outcome.kind === 'ask') {
+          held.current = outcome.draft;
+          setStep({ view: 'ask', staff: person, draft: outcome.draft });
+          setBusy(false);
+          return; // Still in flight until `answer`.
         }
+        note = await showKept(person, outcome.punchedAt, outcome.kind === 'saved' ? action! : null);
       }
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
+    } catch (err) {
+      setError(kioskErrorMessage(err));
+      if (err instanceof ApiError && err.code === 'STAFF_INACTIVE') {
+        setStep({ view: 'names' });
+        void staff.refresh();
+      }
     }
+    release(note);
+  }
+
+  /** Saves the held punch. Null when nobody answered: it cannot be saved without an action. */
+  async function answer(person: KioskStaff, action: PunchAction | null) {
+    const draft = held.current;
+    if (!draft) return;
+    held.current = null;
+    setBusy(true);
+    const saved = action !== null && (await savePunch(draft, action));
+    release(await showKept(person, draft.punchedAt, saved ? action : null));
+  }
+
+  /** When the list says this person is in. Unknown if two people share the name, as the list has names only. */
+  function inSince(person: KioskStaff): string | undefined {
+    if (staff.items?.filter((s) => s.name === person.name).length !== 1) return undefined;
+    return whoIsIn.items?.find((w) => w.name === person.name)?.since;
   }
 
   return (
@@ -105,6 +249,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
       <header className="kiosk-brand">
         <Brand />
       </header>
+      <SyncStatus link={link} canSave={canSave} storageRefused={storageRefused} />
       <div>
         {step.view === 'names' && (
           <section className="card">
@@ -119,9 +264,11 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                 {error}
               </p>
             )}
-            {staff.error && (
+            {offline && staff.items && <p className="muted">These names may be out of date.</p>}
+            {staff.error && !(offline && staff.items) && (
               <p role="alert" className="error">
                 {staff.error}
+                {staff.items && ' These names may be out of date.'}
               </p>
             )}
             {!staff.items && staff.loading && <p className="muted">Loading names…</p>}
@@ -133,7 +280,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                   type="button"
                   onClick={() => {
                     setError(null);
-                    setStep({ view: 'pin', staff: s });
+                    setStep({ view: offline ? 'action' : 'pin', staff: s });
                   }}
                 >
                   {s.name}
@@ -143,14 +290,40 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
           </section>
         )}
 
+        {step.view === 'action' && (
+          <section className="card pin-card">
+            <h1>Hi, {step.staff.name}</h1>
+            <p className="muted">
+              {inSince(step.staff)
+                ? `The list shows you clocked in since ${formatManilaDateTime(inSince(step.staff)!)}.`
+                : 'Are you starting or finishing work?'}
+            </p>
+            <ActionChoice onChoose={(action) => setStep({ view: 'pin', staff: step.staff, action })} />
+            <button type="button" onClick={showNames}>
+              Back to names
+            </button>
+          </section>
+        )}
+
         {step.view === 'pin' && (
           <PinPad
             staffName={step.staff.name}
+            prompt={`Enter your PIN to ${step.action ? VERB[step.action].toLowerCase() : 'clock in or out'}.`}
             busy={busy}
             error={error}
-            onSubmit={(pin) => void punch(step.staff, pin)}
+            onSubmit={(pin) => void punch(step.staff, pin, step.action)}
             onCancel={showNames}
           />
+        )}
+
+        {step.view === 'ask' && (
+          <section className="card pin-card">
+            <h1>{step.staff.name}, were you clocking in or out?</h1>
+            <p className="notice" role="alert">
+              The server did not confirm your punch, and it is not saved yet. Tap one to save it on this tablet.
+            </p>
+            <ActionChoice disabled={busy} onChoose={(action) => void answer(step.staff, action)} />
+          </section>
         )}
 
         {step.view === 'result' && (
@@ -159,6 +332,29 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
               <h1>{step.result.staffName}</h1>
               <p className="punch-action">{step.result.action === 'in' ? 'Clocked in' : 'Clocked out'}</p>
               <p>{formatManilaDateTime(step.result.at)} (Manila)</p>
+              {step.asked && step.result.action !== step.asked && (
+                <p className="notice">
+                  You tapped {VERB[step.asked]}, but you were {step.asked === 'in' ? 'already' : 'not'} clocked in, so
+                  this was recorded as a clock {step.result.action}. If that is wrong, tell the owner.
+                </p>
+              )}
+            </div>
+            <button type="button" className="primary" onClick={showNames}>
+              Done
+            </button>
+          </section>
+        )}
+
+        {step.view === 'saved' && (
+          <section className="card punch-result punch-saved">
+            <div role="status">
+              <h1>{step.staff.name}</h1>
+              <p className="punch-action">{VERB[step.action]} saved on this tablet</p>
+              <p>{formatManilaDateTime(step.punchedAt)} (Manila, by this tablet’s clock)</p>
+              <p className="notice">
+                Not checked yet. Your PIN and this punch will be checked when the tablet reaches the server. You do not
+                need to punch again.
+              </p>
             </div>
             <button type="button" className="primary" onClick={showNames}>
               Done
@@ -174,7 +370,8 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
             {whoIsIn.loading ? 'Loading…' : 'Refresh list'}
           </button>
         </div>
-        {whoIsIn.error && (
+        {offline && whoIsIn.items && <p className="muted">This list may be out of date.</p>}
+        {whoIsIn.error && !(offline && whoIsIn.items) && (
           <p role="alert" className="error">
             {whoIsIn.error}
             {whoIsIn.items && ' This list may be out of date.'}
@@ -189,6 +386,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
             </li>
           ))}
         </ul>
+        {!!link.pending && <p className="muted">Punches still waiting to be sent are not in this list.</p>}
         <p className="muted">Times are in Manila time.</p>
       </section>
     </div>

@@ -30,18 +30,48 @@ npm run dev            # http://localhost:5173
   - Staff who is currently clocked in: `bea@cafe.test` / `bea12345`
   - Sample time entries include one closed at midnight and one closed at the end of an overnight shift
   - Kiosk (`/kiosk`): pairing code `123456` (`000001` acts expired, `000002` already used), PINs `1234` (Sam Staff) and `5678` (Bea Barista).
-    Punches live in memory and reset on reload; the pairing is remembered.
+    Online punches live in memory and reset on reload; the pairing and unsent saved punches are remembered.
+    Two sample punch issues are under `/owner/punch-issues`. Approve the clock in before the clock out.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
+
+## Try offline use
+
+The service worker exists only in the production build, and browsers allow it (and the PIN encryption) only on
+**HTTPS or localhost**. A tablet opening `http://192.168.x.x` can punch online but cannot work offline.
+
+```bash
+npm run build
+npm run preview        # http://localhost:4173
+```
+
+1. Open `http://localhost:4173/kiosk` and pair it. Wait until the names show, so the app is stored.
+2. In Chrome DevTools, open **Network** and choose **Offline**.
+   Stopping `npm run preview` also shows that the page opens without a server.
+3. Reload. The kiosk still opens. Pick a name, tap In or Out, and enter a PIN: the punch is saved, not confirmed.
+   In or Out is asked only when a punch has to be saved. If an online punch gets no clear answer, it is asked after
+   the PIN.
+4. Go back online. Saved punches are sent at once, or within a minute.
+
+This works in mock mode and live mode. Mock mode makes a new encryption key on every reload, so a punch saved before a
+reload goes to the mock server with an unknown key. It is still removed from the tablet.
+
+On an Android tablet, open the HTTPS address in Chrome and choose **Add to Home screen** > **Install**. Installing also
+makes Chrome more likely to protect saved punches. Clearing the browser's site data deletes unsent punches.
+
+A new version downloads in the background and starts only when the kiosk is on the names screen.
 
 ## Layout
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/staff`, `/owner/devices`, `/owner/settings`
+- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/staff`, `/owner/devices`, `/owner/settings`
 - `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)
 - `src/kiosk/` — shared tablet page (`/kiosk`): pairing, name picker, PIN pad, who-is-in. Uses only the device token
-  (localStorage), never a staff/owner login
+  (localStorage), never a staff/owner login. `punchStore.ts` keeps unsent punches in IndexedDB, `submitPunch.ts` decides
+  between online and saved, `sync.ts` and `useSync.ts` send them
+- `sw/sw.js` — service worker for `/kiosk` only; `vite.config.ts` fills in the file list at build time
+- `public/` — app manifest and icons
 - `src/time.ts` — display helpers; times are UTC in data, shown in Asia/Manila

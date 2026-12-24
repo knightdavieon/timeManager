@@ -42,6 +42,8 @@ async function typePin(pin: string) {
   await user.click(button('Enter'));
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const failPunch = (status: number, code: string) => (req: ApiRequest) => {
   if (req.path === '/kiosk/punch') throw new ApiError(status, code, 'raw server text');
 };
@@ -106,7 +108,7 @@ describe('kiosk punch', () => {
     expect(await screen.findByText('Clocked in')).toBeInTheDocument();
     const list = screen.getByRole('region', { name: 'Who is in' });
     expect(await within(list).findByText('Sam Staff')).toBeInTheDocument();
-    expect(calls('/kiosk/punch')[0].body).toEqual({ staffId: 'u-staff', pin: '1234' });
+    expect(calls('/kiosk/punch')[0].body).toEqual({ id: expect.stringMatching(UUID), staffId: 'u-staff', pin: '1234' });
 
     await userEvent.setup().click(button('Done'));
     await enterPin('Sam Staff', '1234');
@@ -133,6 +135,7 @@ describe('kiosk punch', () => {
     for (const d of '4567') await user.click(button(d));
     expect(screen.getByRole('img', { name: '6 digits entered' })).toHaveTextContent('●●●●●●');
     await user.click(button('Enter'));
+    await waitFor(() => expect(calls('/kiosk/punch')).toHaveLength(1));
     expect((calls('/kiosk/punch')[0].body as { pin: string }).pin).toBe('123456');
   });
 
@@ -157,20 +160,22 @@ describe('kiosk punch', () => {
     expect(calls('/kiosk/staff')).toHaveLength(2);
   });
 
-  it('returns to pairing when the device is revoked at punch time', async () => {
-    pairedKiosk(failPunch(401, 'DEVICE_REVOKED'));
+  // With a PIN key the punch is saved first: see offline.test.tsx.
+  it('returns to pairing when revoked at punch time, saying the punch was not saved without a PIN key', async () => {
+    pairedKiosk((req) => {
+      if (req.path === '/kiosk/config') throw new ApiError(0, 'NETWORK_ERROR', 'x');
+      return failPunch(401, 'DEVICE_REVOKED')(req);
+    });
     await enterPin('Sam Staff', '1234');
     expect(await screen.findByRole('heading', { name: 'Pair this tablet' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/punch for Sam Staff was NOT saved/);
   });
 
-  it.each([
-    [0, 'NETWORK_ERROR'],
-    [502, 'HTTP_ERROR'],
-  ])('warns against a blind retry when the outcome is unknown (%i)', async (status, code) => {
-    const { calls } = pairedKiosk(failPunch(status, code));
-    await enterPin('Sam Staff', '1234');
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not confirm the punch for Sam Staff/i);
-    expect(calls('/kiosk/who-is-in')).toHaveLength(2);
+  it('goes straight from the name to the PIN, without asking In or Out', async () => {
+    pairedKiosk();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sam Staff' }));
+    expect(screen.getByText('Enter your PIN to clock in or out.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Clock (in|out)$/ })).not.toBeInTheDocument();
   });
 
   it('has a manual refresh that recovers from a failed who-is-in load', async () => {
@@ -198,7 +203,7 @@ describe('kiosk punch', () => {
     fireEvent.click(button('Sam Staff'));
     for (const d of '1234') fireEvent.click(button(d));
     fireEvent.click(button('Enter'));
-    await tick(0);
+    await tick(100);
     expect(screen.getByText('Clocked in')).toBeInTheDocument();
     await tick(RESULT_MS);
     expect(screen.getByRole('heading', { name: 'Who are you?' })).toBeInTheDocument();

@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, type Api } from '../api';
+import { wasRejected } from './errors';
+import { kioskCache } from './kioskCache';
+import { punchStore } from './punchStore';
+import { sendSaved } from './sync';
+
+export const SYNC_EVERY_MS = 60_000;
+export const SYNC_WARNING_MS = 24 * 3_600_000;
+
+/** Number of punches on this tablet, or null when its storage cannot be read. */
+export function usePendingCount() {
+  const [pending, setPending] = useState<number | null>(0);
+  const recount = useCallback(async () => setPending(await punchStore.count().catch(() => null)), []);
+  useEffect(() => void recount(), [recount]);
+  return { pending, recount };
+}
+
+function isOverdue(): boolean {
+  const since = kioskCache.syncedAt.get();
+  if (since === null) kioskCache.syncedAt.set(Date.now());
+  return since !== null && Date.now() - since > SYNC_WARNING_MS;
+}
+
+/** Keeps saved punches moving to the server: on start, when the connection returns, and every minute. */
+export function useSync(api: Api, onError: (err: unknown) => void, onSent: () => void) {
+  const { pending, recount } = usePendingCount();
+  const [offline, setOfflineState] = useState(false);
+  const [overdue, setOverdue] = useState(isOverdue);
+  const offlineRef = useRef(false);
+  const running = useRef<Promise<unknown> | null>(null);
+
+  const setOffline = useCallback((value: boolean) => {
+    offlineRef.current = value;
+    setOfflineState(value);
+  }, []);
+
+  /** One sync at a time; callers during a sync share it. Resolves with the error, or null. */
+  const sync = useCallback((): Promise<unknown> => {
+    running.current ??= (async () => {
+      try {
+        const sent = await sendSaved(api);
+        kioskCache.syncedAt.set(Date.now());
+        setOffline(false);
+        if (sent) onSent();
+        return null;
+      } catch (err) {
+        // A refusal still proves the server can be reached, and a storage problem says nothing about it.
+        if (err instanceof ApiError && !wasRejected(err)) setOffline(true);
+        onError(err);
+        return err;
+      } finally {
+        running.current = null;
+        setOverdue(isOverdue());
+        void recount();
+      }
+    })();
+    return running.current;
+  }, [api, onError, onSent, recount, setOffline]);
+
+  useEffect(() => {
+    const start = () => void sync();
+    const lost = () => setOffline(true);
+    const visible = () => {
+      if (document.visibilityState === 'visible') start();
+    };
+    start();
+    const timer = setInterval(start, SYNC_EVERY_MS);
+    window.addEventListener('online', start);
+    window.addEventListener('offline', lost);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', start);
+      window.removeEventListener('offline', lost);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [sync, setOffline]);
+
+  const isOffline = useCallback(() => offlineRef.current, []);
+  const onUnclear = useCallback(() => setOffline(true), [setOffline]);
+  return { pending, recount, offline, overdue, sync, isOffline, onUnclear };
+}

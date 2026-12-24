@@ -10,6 +10,9 @@ const MESSAGES: Record<string, string> = {
   CANNOT_DEACTIVATE_SELF: 'You cannot deactivate your own account.',
   LOGO_INVALID: 'That file is not a PNG or JPEG image. Choose a different file.',
   LOGO_TOO_LARGE: 'That image is over 1 MB. Choose a smaller one.',
+  PUNCH_CONFLICT:
+    'This punch does not fit the hours already recorded, for example a clock out with no clock in before it. Nothing was changed and it is still waiting. Check the timesheet, then reject it if it is not needed.',
+  ALREADY_DECIDED: 'This punch was already approved or rejected. The list now shows the latest.',
   EMAIL_TAKEN: 'Another account already uses this email.',
 };
 

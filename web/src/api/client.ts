@@ -7,17 +7,24 @@ import type {
   ClockStatus,
   CopyWeekInput,
   Device,
+  KioskConfig,
   KioskStaff,
   LoginResponse,
   LogoType,
   PairingCode,
+  PinKey,
+  PunchIssue,
   PunchResult,
   Shift,
+  SyncInput,
   TimeEntry,
   TimesheetRow,
   User,
   WhoIsIn,
 } from './types';
+
+/** A kiosk request without an answer by then counts as unclear, and the punch is saved on the tablet. */
+export const KIOSK_TIMEOUT_MS = 8_000;
 
 type Query = Record<string, string | undefined>;
 
@@ -47,7 +54,7 @@ export function createApi(
   const user = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
     transport({ method, path, body, token: getToken() }) as Promise<T>;
   const kiosk = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
-    transport({ method, path, body, deviceToken: getDeviceToken() }) as Promise<T>;
+    transport({ method, path, body, deviceToken: getDeviceToken(), timeoutMs: KIOSK_TIMEOUT_MS }) as Promise<T>;
 
   return {
     // Auth
@@ -75,12 +82,24 @@ export function createApi(
     listDevices: () => user<Device[]>('GET', '/devices'),
     revokeDevice: (id: string) => user<void>('DELETE', `/devices/${encodeURIComponent(id)}`),
     pairDevice: (code: string, name: string) =>
-      transport({ method: 'POST', path: '/devices/pair', body: { code, name } }) as Promise<{ deviceToken: string }>,
+      transport({ method: 'POST', path: '/devices/pair', body: { code, name } }) as Promise<{
+        deviceToken: string;
+        pinKey: PinKey;
+      }>,
+
+    // Saved punches that could not be applied (owner)
+    listPunchIssues: () => user<PunchIssue[]>('GET', '/punch-issues'),
+    approvePunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/approve`),
+    rejectPunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/reject`),
 
     // Kiosk
     kioskStaff: () => kiosk<KioskStaff[]>('GET', '/kiosk/staff'),
     whoIsIn: () => kiosk<WhoIsIn[]>('GET', '/kiosk/who-is-in'),
-    punch: (staffId: string, pin: string) => kiosk<PunchResult>('POST', '/kiosk/punch', { staffId, pin }),
+    kioskConfig: () => kiosk<KioskConfig>('GET', '/kiosk/config'),
+    /** Repeating an `id` never records a second punch. */
+    punch: (staffId: string, pin: string, id: string) =>
+      kiosk<PunchResult>('POST', '/kiosk/punch', { id, staffId, pin }),
+    syncPunches: (body: SyncInput) => kiosk<{ received: string[] }>('POST', '/kiosk/punches/sync', body),
 
     // Shifts
     listShifts: (q: RangeQuery & { staffId?: string } = {}) => user<Shift[]>('GET', `/shifts${qs({ ...q })}`),
