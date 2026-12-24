@@ -1,7 +1,10 @@
 # Sprint board
-Current batch: 7 (Milestone 1, punch rules and clock-out alert)
+Current batch: 8 (Milestone 1, saved answers and screen changes)
 
 ## To do
+- [ ] B14 (backend) Save In/Out answers on unanswered punches
+- [ ] F14 (frontend) Show and change saved answers
+- [ ] F15 (frontend) Bigger logo, smaller name, clock on the kiosk
 
 ## In progress
 ## Review

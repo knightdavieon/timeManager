@@ -217,3 +217,14 @@ No overlapping hours
   the person's held "out" that follows it and ends before that entry
   starts. With no such "out": PUNCH_CONFLICT (409), and nothing changes.
 - Any approval that would cause an overlap returns PUNCH_CONFLICT (409).
+
+## Offline kiosk: saved answers
+
+- For a punch with reason NO_ACTION, POST /punch-issues/:id/approve saves
+  the given action on that punch first, even when the approval then returns
+  PUNCH_CONFLICT. The punch stays open, shows the saved "in" or "out", and
+  nothing changes in the time entries.
+- A saved action counts when another approval looks for a held "out".
+- While the punch is open, a later approve call may send a different action,
+  which replaces the saved one. With no action sent, the saved one is used.
+  VALIDATION_ERROR applies only when there is neither.

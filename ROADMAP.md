@@ -10,6 +10,8 @@ Finish the prototype, then:
    (offset details still to be agreed)
 5. Leave requests
 
+Added by the owner: bigger logo, smaller app name, and a clock on the kiosk page.
+
 Not included: deployment readiness (Dockerfile, single-port serving), skipped by the owner.
 Deferred: domain, backups, offline test on the real tablet (after production deployment).
 
