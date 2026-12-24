@@ -15,6 +15,11 @@ Deferred: domain, backups, offline test on the real tablet (after production dep
 
 Status: offline kiosk contract approved. Pay rules for the export still needed.
 
+## Next, after v1.0: deploy to the VPS
+- Its own Docker image: Dockerfile, port 3000, database in /data, secrets from environment variables
+- Domain and HTTPS, backups, Telegram bot setup
+- Offline test on the real tablet
+
 ## Release rules
 - Build only what the current milestone needs.
 - New ideas go to the backlog. Adding one to a milestone needs the owner's approval.
