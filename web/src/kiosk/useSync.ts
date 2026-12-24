@@ -28,6 +28,8 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
   const [offline, setOfflineState] = useState(false);
   const [overdue, setOverdue] = useState(isOverdue);
   const offlineRef = useRef(false);
+  /** A punch whose In or Out question is showing. Only in memory, so a reload lets it sync. */
+  const heldRef = useRef<string | null>(null);
   const running = useRef<Promise<unknown> | null>(null);
 
   const setOffline = useCallback((value: boolean) => {
@@ -39,7 +41,7 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
   const sync = useCallback((): Promise<unknown> => {
     running.current ??= (async () => {
       try {
-        const sent = await sendSaved(api);
+        const sent = await sendSaved(api, () => heldRef.current);
         kioskCache.syncedAt.set(Date.now());
         setOffline(false);
         if (sent) onSent();
@@ -79,5 +81,8 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
 
   const isOffline = useCallback(() => offlineRef.current, []);
   const onUnclear = useCallback(() => setOffline(true), [setOffline]);
-  return { pending, recount, offline, overdue, sync, isOffline, onUnclear };
+  const hold = useCallback((id: string | null) => {
+    heldRef.current = id;
+  }, []);
+  return { pending, recount, offline, overdue, sync, isOffline, onUnclear, hold };
 }

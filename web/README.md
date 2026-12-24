@@ -31,7 +31,8 @@ npm run dev            # http://localhost:5173
   - Sample time entries include one closed at midnight and one closed at the end of an overnight shift
   - Kiosk (`/kiosk`): pairing code `123456` (`000001` acts expired, `000002` already used), PINs `1234` (Sam Staff) and `5678` (Bea Barista).
     Online punches live in memory and reset on reload; the pairing and unsent saved punches are remembered.
-    Two sample punch issues are under `/owner/punch-issues`. Approve the clock in before the clock out.
+    Three sample punch issues are under `/owner/punch-issues`. Approving Sam's clock in approves the clock out too.
+    Bea's has no In or Out: approve it as Out, because Bea is clocked in.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
 
@@ -50,7 +51,8 @@ npm run preview        # http://localhost:4173
    Stopping `npm run preview` also shows that the page opens without a server.
 3. Reload. The kiosk still opens. Pick a name, tap In or Out, and enter a PIN: the punch is saved, not confirmed.
    In or Out is asked only when a punch has to be saved. If an online punch gets no clear answer, it is asked after
-   the PIN.
+   the PIN. That punch is already saved by then. Without an answer, or after a reload, it is sent as "unknown" and
+   the owner picks In or Out.
 4. Go back online. Saved punches are sent at once, or within a minute.
 
 This works in mock mode and live mode. Mock mode makes a new encryption key on every reload, so a punch saved before a

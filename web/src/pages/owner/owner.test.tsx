@@ -233,7 +233,7 @@ describe('owner punch issues', () => {
     await user.click(issue(name).getByRole('button', { name: `Yes, ${action.toLowerCase()}` }));
   }
 
-  it('explains a conflict and keeps the punch open, then approves in order', async () => {
+  it('explains a conflict and keeps the punch open, then approves the pair', async () => {
     const { calls } = owner('punch-issues');
     expect(await screen.findByText(/The PIN was wrong/)).toBeInTheDocument();
     await decide(/Clock out/, 'Approve');
@@ -242,15 +242,69 @@ describe('owner punch issues', () => {
 
     await decide(/Clock in/, 'Approve');
     const decided = within(await screen.findByRole('region', { name: 'Already decided' }));
-    expect(decided.getByText('Approved by Olivia Owner')).toBeInTheDocument();
+    expect(decided.getAllByText('Approved by Olivia Owner')).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await decide(/Clock out/, 'Approve');
-    expect(await screen.findByText('Nothing to check.')).toBeInTheDocument();
-    expect(calls('POST', '/punch-issues').map((r) => r.path)).toEqual([
-      '/punch-issues/i-sam-out/approve',
-      '/punch-issues/i-sam-in/approve',
-      '/punch-issues/i-sam-out/approve',
+    expect(calls('POST', '/punch-issues').map((r) => [r.path, r.body])).toEqual([
+      ['/punch-issues/i-sam-out/approve', undefined],
+      ['/punch-issues/i-sam-in/approve', undefined],
     ]);
+  });
+
+  it('asks for In or Out before approving an unanswered punch', async () => {
+    const user = userEvent.setup();
+    const { calls } = owner('punch-issues');
+    expect(await screen.findByText(/Nobody answered In or Out/)).toBeInTheDocument();
+    const bea = issue(/Bea Barista/);
+    expect(bea.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await user.click(bea.getByRole('radio', { name: 'Out' }));
+    await user.click(bea.getByRole('button', { name: 'Approve' }));
+    expect(bea.getByText(/Approve the clock out for Bea Barista/)).toBeInTheDocument();
+    await user.click(bea.getByRole('button', { name: 'Yes, approve' }));
+    expect(await screen.findByText('Approved by Olivia Owner')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Clock out for Bea Barista approved');
+    expect(calls('POST', '/punch-issues').map((r) => r.body)).toEqual([{ action: 'out' }]);
+  });
+
+  it('names the held clock out that may be approved with a clock in', async () => {
+    const user = userEvent.setup();
+    const held = (id: string, staffId: string, action: string, time: string, reason: string) => ({
+      id,
+      staffId,
+      staffName: staffId === 'a' ? 'Ann' : 'Ben',
+      action,
+      punchedAt: `2026-12-01T${time}:00.000Z`,
+      receivedAt: '2026-12-02T00:00:00.000Z',
+      deviceId: 'd',
+      reason,
+      flags: [],
+      status: 'open',
+      decidedBy: null,
+      decidedAt: null,
+    });
+    owner('punch-issues', (req) =>
+      req.path === '/punch-issues'
+        ? [
+            held('1', 'a', 'out', '00:00', 'UNMATCHED'),
+            held('2', 'a', 'unknown', '01:00', 'NO_ACTION'),
+            held('3', 'b', 'out', '02:00', 'UNMATCHED'),
+            held('4', 'a', 'out', '09:00', 'WRONG_PIN'),
+            held('5', 'b', 'in', '10:00', 'OVERLAP'),
+          ]
+        : undefined,
+    );
+    expect(await screen.findByText(/It would overlap other hours/)).toBeInTheDocument();
+    const unknown = issue(/In or Out not known/);
+    await user.click(unknown.getByRole('radio', { name: 'In' }));
+    await user.click(unknown.getByRole('button', { name: 'Approve' }));
+    const question = unknown.getByText(/Approve the clock in for Ann/);
+    expect(question).toHaveTextContent(/clock out on .*5:00.* may be approved too.*The PIN was wrong/);
+    await user.click(unknown.getByRole('radio', { name: 'Out' }));
+    await user.click(unknown.getByRole('button', { name: 'Approve' }));
+    expect(unknown.getByText(/Approve the clock out for Ann/)).not.toHaveTextContent(/may be approved too/);
+
+    const ben = issue(/Ben Clock in/);
+    await user.click(ben.getByRole('button', { name: 'Approve' }));
+    expect(ben.getByText(/Approve the clock in for Ben/)).not.toHaveTextContent(/may be approved too/);
   });
 
   it('rejects only after confirmation and keeps the record', async () => {

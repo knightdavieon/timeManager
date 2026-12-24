@@ -1,5 +1,5 @@
 import { ApiError } from './transport';
-import type { PinKey, PunchIssue, PunchIssueReason, SavedPunch, SyncFlag, SyncInput, TimeEntry } from './types';
+import type { PinKey, PunchAction, PunchIssue, PunchIssueReason, SavedPunch, SyncFlag, SyncInput, TimeEntry } from './types';
 
 const HOUR_MS = 3_600_000;
 const CLOCK_LIMIT_MS = 5 * 60_000;
@@ -27,6 +27,8 @@ export function newEntry(id: string, userId: string, clockIn: string, clockOut: 
     lateMinutes: null,
   };
 }
+
+type Punch = Pick<PunchIssue, 'id' | 'staffId' | 'action' | 'punchedAt' | 'receivedAt' | 'flags'>;
 
 const conflict = () => new ApiError(409, 'PUNCH_CONFLICT', 'Punch does not fit the existing entries.');
 
@@ -61,20 +63,35 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
     return null;
   }
 
-  /** False when the punch does not fit. */
-  function apply(p: Pick<PunchIssue, 'id' | 'staffId' | 'action' | 'punchedAt' | 'receivedAt' | 'flags'>): boolean {
+  /** The first of this person's entries starting at or after an "in". Such an "in" needs its "out" as well. */
+  const entryAfter = (p: Punch) =>
+    entries
+      .filter((e) => e.userId === p.staffId && e.clockIn >= p.punchedAt)
+      .sort((a, b) => a.clockIn.localeCompare(b.clockIn))[0];
+
+  /** Applies a punch, and `out` with it when given. Returns why it does not fit, having changed nothing, or null. */
+  function apply(p: Punch, out?: Punch): 'UNMATCHED' | 'OVERLAP' | null {
     const own = entries.filter((e) => e.userId === p.staffId);
     const open = own.find((e) => !e.clockOut);
     if (p.action === 'in') {
-      if (open || own.some((e) => e.clockOut && e.clockIn <= p.punchedAt && p.punchedAt < e.clockOut)) return false;
-      entries.push({ ...newEntry(`e-${p.id}`, p.staffId, p.punchedAt), clockInReceivedAt: p.receivedAt, flags: p.flags });
-      return true;
+      if (own.some((e) => e.clockOut && e.clockIn <= p.punchedAt && p.punchedAt < e.clockOut)) return 'OVERLAP';
+      const next = entryAfter(p);
+      if (next && (!out || out.punchedAt > next.clockIn)) return 'OVERLAP';
+      if (!next && open) return 'UNMATCHED';
+      entries.push({
+        ...newEntry(`e-${p.id}`, p.staffId, p.punchedAt, out?.punchedAt),
+        clockInReceivedAt: p.receivedAt,
+        clockOutReceivedAt: out?.receivedAt ?? null,
+        flags: [...new Set([...p.flags, ...(out?.flags ?? [])])],
+      });
+      return null;
     }
-    if (!open || p.punchedAt <= open.clockIn) return false;
+    if (!open || p.punchedAt <= open.clockIn) return 'UNMATCHED';
+    if (own.some((e) => e !== open && e.clockIn >= open.clockIn && e.clockIn < p.punchedAt)) return 'OVERLAP';
     open.clockOut = p.punchedAt;
     open.clockOutReceivedAt = p.receivedAt;
     open.flags = [...new Set([...open.flags, ...p.flags])];
-    return true;
+    return null;
   }
 
   return {
@@ -89,6 +106,7 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
       const now = Date.now();
       const receivedAt = new Date(now).toISOString();
       const clockWrong = Math.abs(Date.parse(body.sentAt) - now) > CLOCK_LIMIT_MS;
+      const checked: { punch: Punch; person?: Person; reason: PunchIssueReason | null }[] = [];
       for (const p of body.punches) {
         if (received.has(p.id)) continue;
         received.add(p.id);
@@ -101,7 +119,20 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
         let reason = await pinProblem(p, person);
         if (!reason && !person?.active) reason = 'STAFF_INACTIVE';
         if (!reason && Date.parse(punchedAt) > now + CLOCK_LIMIT_MS) reason = 'FUTURE_TIME';
-        if (!reason && !apply(punch)) reason = 'UNMATCHED';
+        if (action === 'unknown' && reason !== 'WRONG_PIN') reason = 'NO_ACTION';
+        checked.push({ punch, person, reason });
+      }
+      const applied = new Set<Punch>();
+      for (const [i, { punch, person, reason: problem }] of checked.entries()) {
+        if (applied.has(punch)) continue;
+        let reason = problem;
+        if (!reason) {
+          // The person's next good punch in this request, if it is a clock out.
+          const next = checked.slice(i + 1).find((c) => !c.reason && c.punch.staffId === punch.staffId)?.punch;
+          const out = punch.action === 'in' && entryAfter(punch) && next?.action === 'out' ? next : undefined;
+          reason = apply(punch, out);
+          if (!reason && out) applied.add(out);
+        }
         if (reason) {
           issues.push({
             ...punch,
@@ -117,14 +148,36 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
       return { received: body.punches.map((p) => p.id) };
     },
 
-    decide(id: string, decision: 'approve' | 'reject', ownerName: string): void {
+    decide(id: string, decision: 'approve' | 'reject', ownerName: string, picked?: PunchAction): void {
       const issue = issues.find((x) => x.id === id);
       if (!issue) throw new ApiError(404, 'NOT_FOUND', 'Not found.');
       if (issue.status !== 'open') throw new ApiError(409, 'ALREADY_DECIDED', 'Already decided.');
-      if (decision === 'approve' && !apply(issue)) throw conflict();
-      issue.status = decision === 'approve' ? 'approved' : 'rejected';
-      issue.decidedBy = ownerName;
-      issue.decidedAt = new Date().toISOString();
+      const decided = [issue];
+      if (decision === 'approve') {
+        const action = issue.action === 'unknown' ? picked : issue.action;
+        if (action !== 'in' && action !== 'out') throw new ApiError(400, 'VALIDATION_ERROR', 'Choose in or out.');
+        const punch = { ...issue, action };
+        // A clock in before other hours brings the held clock out that follows it.
+        const out =
+          action === 'in' && entryAfter(punch)
+            ? issues
+                .filter(
+                  (x) =>
+                    x.status === 'open' &&
+                    x.action === 'out' &&
+                    x.staffId === issue.staffId &&
+                    x.punchedAt > issue.punchedAt,
+                )
+                .sort((a, b) => a.punchedAt.localeCompare(b.punchedAt))[0]
+            : undefined;
+        if (apply(punch, out)) throw conflict();
+        if (out) decided.push(out);
+      }
+      for (const x of decided) {
+        x.status = decision === 'approve' ? 'approved' : 'rejected';
+        x.decidedBy = ownerName;
+        x.decidedAt = new Date().toISOString();
+      }
     },
   };
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ApiError, type PunchIssue, type PunchIssueReason } from '../../api';
+import { ApiError, type PunchAction, type PunchIssue, type PunchIssueReason } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
 import { ErrorText } from '../../components/ErrorText';
@@ -13,9 +13,11 @@ const REASON_TEXT: Record<PunchIssueReason, string> = {
   STAFF_INACTIVE: 'This person’s account was not active.',
   FUTURE_TIME: 'The time is in the future. The tablet’s clock was probably wrong.',
   UNKNOWN_KEY: 'The PIN could not be checked. Ask this person if they made the punch.',
+  NO_ACTION: 'Nobody answered In or Out on the tablet. Ask this person which one it was.',
+  OVERLAP: 'It would overlap other hours already recorded for this person.',
 };
 
-const ACTION_TEXT = { in: 'Clock in', out: 'Clock out' } as const;
+const ACTION_TEXT = { in: 'Clock in', out: 'Clock out', unknown: 'In or Out not known' } as const;
 
 function IssueDetails({ issue }: { issue: PunchIssue }) {
   return (
@@ -38,6 +40,71 @@ function IssueDetails({ issue }: { issue: PunchIssue }) {
   );
 }
 
+/** The held clock out the server may approve together with this clock in. */
+function outAfter(issue: PunchIssue, open: PunchIssue[]): PunchIssue | undefined {
+  return open
+    .filter(
+      (i) =>
+        i.staffId === issue.staffId && i.action === 'out' && Date.parse(i.punchedAt) > Date.parse(issue.punchedAt),
+    )
+    .sort((a, b) => Date.parse(a.punchedAt) - Date.parse(b.punchedAt))[0];
+}
+
+interface DecisionProps {
+  issue: PunchIssue;
+  /** Every punch still waiting. */
+  open: PunchIssue[];
+  busy: boolean;
+  onApprove: (action: PunchAction) => void;
+  onReject: () => void;
+}
+
+function Decision({ issue, open, busy, onApprove, onReject }: DecisionProps) {
+  const [picked, setPicked] = useState<PunchAction | null>(null);
+  const action = issue.action === 'unknown' ? picked : issue.action;
+  const when = `for ${issue.staffName} on ${formatManilaDateTime(issue.punchedAt)}`;
+  const out = action === 'in' ? outAfter(issue, open) : undefined;
+  return (
+    <>
+      {issue.action === 'unknown' && (
+        <fieldset className="weekdays" disabled={busy}>
+          <legend>Which one was it?</legend>
+          {(['in', 'out'] as const).map((a) => (
+            <label key={a}>
+              <input type="radio" name={`action-${issue.id}`} checked={picked === a} onChange={() => setPicked(a)} />
+              {a === 'in' ? 'In' : 'Out'}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="toolbar">
+        <ConfirmAction
+          // Choosing the other one starts the question again.
+          key={action}
+          label="Approve"
+          tone="normal"
+          question={
+            `Approve the ${action && ACTION_TEXT[action].toLowerCase()} ${when}? It will be added to their hours.` +
+            (out
+              ? ` Their clock out on ${formatManilaDateTime(out.punchedAt)} may be approved too. It is waiting because: ${REASON_TEXT[out.reason] ?? 'This punch needs a check.'}`
+              : '')
+          }
+          confirmLabel="Yes, approve"
+          disabled={busy || !action}
+          onConfirm={() => action && onApprove(action)}
+        />
+        <ConfirmAction
+          label="Reject"
+          question={`Reject the ${issue.action === 'unknown' ? 'punch' : ACTION_TEXT[issue.action].toLowerCase()} ${when}? It will not count in their hours. This cannot be undone.`}
+          confirmLabel="Yes, reject"
+          disabled={busy}
+          onConfirm={onReject}
+        />
+      </div>
+    </>
+  );
+}
+
 export function PunchIssuesPage() {
   const { api } = useAuth();
   const issues = useLoad(api.listPunchIssues);
@@ -49,17 +116,20 @@ export function PunchIssuesPage() {
   const open = newestFirst.filter((i) => i.status === 'open').reverse();
   const decided = newestFirst.filter((i) => i.status !== 'open');
 
-  function decide(issue: PunchIssue, approve: boolean) {
+  /** Approves the punch as `approveAs`, or rejects it when that is null. */
+  function decide(issue: PunchIssue, approveAs: PunchAction | null) {
     setDone(null);
     void run(async () => {
       try {
-        await (approve ? api.approvePunchIssue(issue.id) : api.rejectPunchIssue(issue.id));
+        if (approveAs) await api.approvePunchIssue(issue.id, issue.action === 'unknown' ? approveAs : undefined);
+        else await api.rejectPunchIssue(issue.id);
       } catch (err) {
         if (err instanceof ApiError && err.code === 'ALREADY_DECIDED') void issues.reload();
         throw err;
       }
+      const action = approveAs ?? issue.action;
       setDone(
-        `${ACTION_TEXT[issue.action]} for ${issue.staffName} ${approve ? 'approved and added to their hours' : 'rejected'}.`,
+        `${action === 'unknown' ? 'Punch' : ACTION_TEXT[action]} for ${issue.staffName} ${approveAs ? 'approved and added to their hours' : 'rejected'}.`,
       );
       void issues.reload();
     });
@@ -101,33 +171,20 @@ export function PunchIssuesPage() {
             <table>
               {head('Decision')}
               <tbody>
-                {open.map((issue) => {
-                  const what = `${ACTION_TEXT[issue.action].toLowerCase()} for ${issue.staffName} on ${formatManilaDateTime(issue.punchedAt)}`;
-                  return (
-                    <tr key={issue.id}>
-                      <IssueDetails issue={issue} />
-                      <td>
-                        <div className="toolbar">
-                          <ConfirmAction
-                            label="Approve"
-                            tone="normal"
-                            question={`Approve the ${what}? It will be added to their hours.`}
-                            confirmLabel="Yes, approve"
-                            disabled={busy}
-                            onConfirm={() => decide(issue, true)}
-                          />
-                          <ConfirmAction
-                            label="Reject"
-                            question={`Reject the ${what}? It will not count in their hours. This cannot be undone.`}
-                            confirmLabel="Yes, reject"
-                            disabled={busy}
-                            onConfirm={() => decide(issue, false)}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {open.map((issue) => (
+                  <tr key={issue.id}>
+                    <IssueDetails issue={issue} />
+                    <td>
+                      <Decision
+                        issue={issue}
+                        open={open}
+                        busy={busy}
+                        onApprove={(action) => decide(issue, action)}
+                        onReject={() => decide(issue, null)}
+                      />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}

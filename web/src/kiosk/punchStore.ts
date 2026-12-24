@@ -1,10 +1,10 @@
-import type { SavedPunch } from '../api';
+import type { PunchAction, SavedPunch } from '../api';
 
 /**
  * Punches waiting to be sent, in IndexedDB. The PIN in each one is already encrypted.
  *
  * Rules for this file: a punch leaves only through `remove`, which is called only with ids the
- * server listed in `received`. When raising DB_VERSION, add to the store. Never delete or clear it.
+ * server listed in `received`. Only the action of a saved punch may ever change, through `setAction`. When raising DB_VERSION, add to the store. Never delete or clear it.
  */
 export const DB_NAME = 'tm-kiosk';
 const DB_VERSION = 1;
@@ -54,6 +54,22 @@ async function transact<T>(mode: IDBTransactionMode, work: (store: IDBObjectStor
 export const punchStore = {
   /** `add`, not `put`: a saved punch is never overwritten. */
   add: (punch: SavedPunch) => transact('readwrite', (s) => void s.add(punch)),
+  /**
+   * Fills in the action of a punch saved as "unknown". False when there is no such punch, for example because it
+   * was already sent.
+   */
+  setAction: async (id: string, action: PunchAction): Promise<boolean> => {
+    let changed = false;
+    await transact('readwrite', (s) => {
+      const req: IDBRequest<SavedPunch | undefined> = s.get(id);
+      req.onsuccess = () => {
+        if (req.result?.action !== 'unknown') return;
+        s.put({ ...req.result, action });
+        changed = true;
+      };
+    });
+    return changed;
+  },
   count: () => transact('readonly', (s) => s.count()),
   /** Oldest first. */
   list: async (): Promise<SavedPunch[]> => {
