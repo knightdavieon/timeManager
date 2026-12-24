@@ -5,6 +5,9 @@ Built, waiting for the owner to merge and test:
 - Offline kiosk: installable, saves punches without internet and sends them later
 - Punch issues page for owners; late, sync gap and wrong-clock marks
 - Devices page shows last sync and unsynced count
+- Unanswered In/Out punches are saved for owner review
+- Overlapping hours are not allowed
+- Missed clock-out alert by Telegram (off until set up)
 
 ### Rolling back to v0.9.0
 1. Make sure every tablet shows nothing unsynced, and decide open punch issues.

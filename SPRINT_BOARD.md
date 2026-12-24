@@ -2,12 +2,12 @@
 Current batch: 7 (Milestone 1, punch rules and clock-out alert)
 
 ## To do
-- [ ] B12 (backend) Unanswered punches saved for review; no overlapping hours
-- [ ] B13 (backend) Missed clock-out alert by Telegram
-- [ ] F13 (frontend) Save unanswered punches; review screen for them
 
 ## In progress
 ## Review
+- [ ] B12 (backend) Unanswered punches saved for review; no overlapping hours
+- [ ] B13 (backend) Missed clock-out alert by Telegram
+- [ ] F13 (frontend) Save unanswered punches; review screen for them
 
 ## Done
 - [x] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
