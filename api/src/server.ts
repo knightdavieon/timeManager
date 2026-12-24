@@ -1,6 +1,7 @@
 import { env } from './env';
 import { createApp } from './app';
 import { startAutoClose } from './autoClose';
+import { startClockOutAlerts } from './clockOutAlerts';
 import { getPinKey } from './pinKey';
 
 async function main() {
@@ -9,6 +10,7 @@ async function main() {
   createApp().listen(env.port, () => {
     console.log(`API listening on http://localhost:${env.port}`);
   });
+  startClockOutAlerts(); // not awaited: Telegram must never hold up the API
 }
 
 main().catch((err) => {

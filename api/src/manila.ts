@@ -24,3 +24,13 @@ export const manilaWeekday = (t: Date) => new Date(t.getTime() + OFFSET_MS).getU
 
 /** Whole days from one Manila midnight to another. */
 export const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;
+
+const manilaFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Manila', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+/** For people to read, such as "Thu 10 Dec 17:00". Built from parts, as separators vary by Node version. */
+export function formatManila(t: Date): string {
+  const parts = Object.fromEntries(manilaFormat.formatToParts(t).map((p) => [p.type, p.value]));
+  return `${parts.weekday} ${parts.day} ${parts.month} ${parts.hour}:${parts.minute}`;
+}

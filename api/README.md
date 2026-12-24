@@ -20,11 +20,11 @@ After pulling changes that add a migration (such as the logo or the offline kios
    somewhere safe.
 2. Get the new code, then in `api/`: `npm ci`, `npx prisma generate`, `npm run db:deploy`,
    `npm run build`.
-3. Start the API. The first start creates the key pair for offline PINs. There is nothing to set
-   in `.env`, and paired tablets stay paired.
+3. Start the API. The first start creates the key pair for offline PINs. There is nothing you have
+   to set in `.env` (clock-out alerts are optional, see below), and paired tablets stay paired.
 
 ### Rolling it back to v0.9.0
-The migration only adds tables and columns, so v0.9.0 runs on the new database. **Keep the
+The migrations only add tables and columns, so v0.9.0 runs on the new database. **Keep the
 database as it is**; nothing in it has to be undone.
 1. Stop the API and copy the database file.
 2. `git checkout v0.9.0`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
@@ -34,6 +34,14 @@ While on v0.9.0:
 - Open punch issues are kept but not shown, and do not count in hours. Decide them first if you can.
 - Tablets cannot sync, so saved punches stay on them until you update again.
 - Punch ids are ignored, so a retried online punch can count twice.
+- No clock-out alerts are sent. You can leave the `TELEGRAM_*` lines in `.env`. After updating
+  again, alerts that were already sent are not repeated.
+
+Going back only to a build from before unanswered punches and clock-out alerts (batch 7) works the
+same way, with that commit instead of the tag. That build does show punch issues, but do not approve
+any whose action is `unknown` (it would treat them as clock-outs) or whose reason is `OVERLAP` (it
+does not prevent overlaps). Decide them before going back, or leave them until you update again.
+Unanswered punches still on a tablet stay there until then.
 
 Restore the copy from before the update only if the database itself is damaged. That loses
 everything recorded since, including punches the tablets have already deleted. It also loses the key
@@ -112,15 +120,61 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 - A punch that is malformed, could not be saved, or reuses an id for another person is left out of
   `received` and added to the device's `pendingCount`.
 - If several reasons apply, the first of `UNKNOWN_KEY`, `WRONG_PIN`, `STAFF_INACTIVE`,
-  `FUTURE_TIME`, `UNMATCHED` is given. Unknown staff and staff without a PIN are `WRONG_PIN`.
+  `FUTURE_TIME`, then `UNMATCHED` or `OVERLAP`, is given. Unknown staff and staff without a PIN are
+  `WRONG_PIN`.
+- An unanswered punch (`unknown`) is only ever `WRONG_PIN` or `NO_ACTION`. So `NO_ACTION` can also
+  mean that the PIN could not be checked (unknown key), or that the person is inactive. Approving it
+  stores the owner's answer as its action.
 - `FUTURE_TIME` allows 5 minutes, the same as `CLOCK_WRONG`, because tablet clocks run slightly off.
-- A punch is matched to the entries as they were at its `punchedAt`. One that falls inside, or would
-  overlap, finished work is held as `UNMATCHED`.
+- A punch is matched to the entries as they were at its `punchedAt`. `UNMATCHED` means a clock-in
+  while clocked in, or a clock-out with nothing to close. `OVERLAP` means it would overlap other work.
 - A clock-in whose automatic closing time has already passed is saved as closed (`autoClosed`), and
-  its real clock-out replaces that. So approve a held clock-in before its clock-out. Until then its
-  automatic end can overlap a later entry of that day and count those minutes twice.
+  its real clock-out replaces that.
+- A clock-in earlier than an existing entry is only applied together with its clock-out: the first
+  valid one after it in the same request or, when approving, the first held one. That clock-out must
+  also come before the entry would have been closed automatically. Both are saved in one transaction.
+- An open entry is closed automatically where the person's next entry starts, if that comes first.
+  Overlaps saved by earlier builds between entries that are already closed are not changed.
+- If a tablet's clock is slightly fast, a synced entry can end just after the server's time. An
+  online clock-in right after it starts where that entry ends.
 - `lateMinutes` is worked out on every read from the current shifts, in whole minutes rounded down.
   Editing a past shift changes it, and entries from before this release get it too.
+
+## Clock-out alerts (Telegram)
+Two hours after a shift ends, the owner gets a message if the person clocked in for it and has no
+real clock-out. Alerts are off until both settings are filled in.
+
+### Setting it up
+1. In Telegram, open a chat with **@BotFather** and send `/newbot`. Choose a name and a username
+   ending in `bot`. BotFather replies with the token. Treat it like a password.
+2. Everyone who should get alerts opens the new bot and presses **Start**; a bot cannot write first.
+   For a group, add the bot to it and send `/start@<bot username>` there.
+3. Find the chat ids: open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and look for
+   `"chat":{"id":...}`. Group ids are negative; keep the minus sign. If the list is empty, send
+   the bot another message and reload. The address contains the token, so do not share it, and
+   remove it from the browser history.
+4. In `.env`, then restart the API:
+   ```
+   TELEGRAM_BOT_TOKEN="<token>"
+   TELEGRAM_CHAT_IDS="123456789,-1001234567890"
+   ```
+To turn alerts off, empty either one and restart. If the token leaks, send `/revoke` to BotFather
+and put the new token in `.env`.
+
+### How it works
+- Checked at startup and every minute, for shifts that ended 2 to 24 hours ago, outside the punch
+  queue, so a slow Telegram never delays a punch.
+- A clock-in counts for a shift if it is before the shift's end and on the Manila day it starts, or
+  later. If another shift of that person ended in between, it was for that one. Back-to-back shifts
+  share a clock-in, so each can give an alert.
+- The message says it may be wrong if a tablet that is not revoked has not synced since the shift
+  ended or still has unsynced punches.
+- `shift_alerts` has one row per shift and chat, written before sending. Refused sends and failed
+  connections are retried every 5 minutes, unless a real clock-out has arrived. If the answer is
+  unclear or the API stops while sending, the alert is **not** sent again: it may have arrived, and
+  repeating one is ruled out. In that rare case an alert can be lost.
+- `Telegram refused an alert` in the log: HTTP 401 or 404 is a wrong token, 400 a wrong chat id, 403
+  someone who has not pressed Start or has blocked the bot. The token is never logged.
 
 ## Date ranges and totals
 - `from` and `to` are optional ISO 8601 date-times with `Z` or an offset. A plain date is

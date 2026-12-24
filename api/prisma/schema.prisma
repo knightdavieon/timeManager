@@ -124,7 +124,7 @@ model PinKey {
 model KioskPunch {
   id          String    @id // the tablet's UUID, lower case
   staffId     String // as sent; not a relation, because a held punch may name an unknown id
-  action      String // "in" | "out"
+  action      String // "in" | "out" | "unknown" (not answered; approving stores the owner's answer)
   punchedAt   DateTime
   receivedAt  DateTime
   deviceId    String
@@ -138,4 +138,16 @@ model KioskPunch {
 
   @@index([status, punchedAt])
   @@map("kiosk_punches")
+}
+
+// Missed clock-out alerts, one row per shift and Telegram chat, so that none is sent twice.
+model ShiftAlert {
+  id          String   @id @default(cuid())
+  shiftId     String // not a relation, so that shifts can still be deleted
+  chatId      String
+  status      String // "sending" (also: result unknown, never retried) | "sent" | "failed" (retried)
+  attemptedAt DateTime
+
+  @@unique([shiftId, chatId])
+  @@map("shift_alerts")
 }
