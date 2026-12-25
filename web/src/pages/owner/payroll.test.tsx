@@ -139,6 +139,64 @@ describe('owner payroll', () => {
     await waitFor(() => expect(calls('GET', '/payroll?')).toHaveLength(2));
   });
 
+  const restDay: Partial<PayrollDay> = {
+    date: '2026-12-06',
+    shift: null,
+    workedMinutes: 180,
+    shortMinutes: 0,
+    offsetMinutes: 0,
+    flags: ['REST_DAY_UNDECIDED'],
+  };
+
+  it('pays a typed amount for a short rest day, after confirmation, and loads the report again', async () => {
+    const { calls } = open(report([restDay]), (req) => (req.method === 'POST' ? {} : undefined));
+    const user = userEvent.setup();
+    const card = await ann();
+    expect(card.getByRole('row', { name: /Sun, Dec 6/ })).toHaveTextContent(
+      /Pending.*Rest day pay not decided.*Worked 3h 0m on a rest day/,
+    );
+    const set = card.getByRole('button', { name: 'Set pay' });
+    expect(set).toBeDisabled();
+    await user.type(card.getByLabelText(/Amount to pay/), '1,50');
+    expect(set).toBeDisabled();
+    expect(card.getByRole('alert')).toHaveTextContent(/Enter an amount/);
+    await user.clear(card.getByLabelText(/Amount to pay/));
+    await user.type(card.getByLabelText(/Amount to pay/), '250.5');
+    await user.click(set);
+    expect(card.getByText(/Pay Ann ₱250.50 for work on Sun, Dec 6/)).toBeInTheDocument();
+    expect(calls('POST', '/payroll')).toHaveLength(0);
+    await user.click(card.getByRole('button', { name: 'Yes, set pay' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('₱250.50 for rest day work');
+    expect(calls('POST', '/payroll/rest-day-decisions')[0].body).toEqual({ staffId: 'a', date: '2026-12-06', pay: 25050 });
+    await waitFor(() => expect(calls('GET', '/payroll?')).toHaveLength(2));
+  });
+
+  it('accepts 0 when changing a chosen rest day amount, and explains a refusal', async () => {
+    const { calls } = open(report([{ ...restDay, flags: [], pay: 25050 }]), (req) => {
+      if (req.method === 'POST') throw new ApiError(400, 'VALIDATION_ERROR', 'x');
+    });
+    const user = userEvent.setup();
+    const card = await ann();
+    await user.click(card.getByText('Change the rest day amount'));
+    await user.type(card.getByLabelText(/Amount to pay/), '0');
+    await user.click(card.getByRole('button', { name: 'Change pay' }));
+    await user.click(card.getByRole('button', { name: 'Yes, change pay' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nothing was changed/);
+    expect(calls('POST', '/payroll/rest-day-decisions')[0].body).toMatchObject({ pay: 0 });
+  });
+
+  it('offers no rest day amount when the record needs checking or the pay is automatic', async () => {
+    open(
+      report([
+        { ...restDay, flags: ['NEEDS_CHECKING', 'REST_DAY_UNDECIDED'] },
+        { ...restDay, date: '2026-12-07', workedMinutes: 240, flags: [], pay: 30000 },
+      ]),
+    );
+    const card = await ann();
+    expect(card.getByText(/Fix the record first, then decide the rest day pay/)).toBeInTheDocument();
+    expect(card.queryByLabelText(/Amount to pay/)).not.toBeInTheDocument();
+  });
+
   it('downloads the CSV with the login token', async () => {
     const file = new Blob(['x'], { type: 'text/csv' });
     const create = vi.fn(() => 'blob:x');

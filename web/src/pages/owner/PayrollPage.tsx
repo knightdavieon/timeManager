@@ -7,6 +7,7 @@ import { errorMessage } from '../../errorMessage';
 import { useAction, useLoad } from '../../hooks';
 import { formatPesos } from '../../money';
 import { formatDay, formatDayWithYear, formatManilaTime, formatMinutes, formatSpan, manilaDay } from '../../time';
+import { RestDayDecision } from './RestDayDecision';
 import { ShortDecision } from './ShortDecision';
 
 /** The shared texts for these codes talk about punches or say too little here. */
@@ -21,6 +22,20 @@ function payrollError(err: unknown): string {
 
 const needsChecking = (d: PayrollDay) => d.flags.includes('NEEDS_CHECKING');
 const undecided = (d: PayrollDay) => d.flags.includes('SHORT_UNDECIDED');
+const restUndecided = (d: PayrollDay) => d.flags.includes('REST_DAY_UNDECIDED');
+/** Under this many minutes on a rest day, the pay is the owner's choice. */
+const REST_HALF_DAY = 240;
+/** The report does not mark a chosen amount, but such a short rest day has pay only after a decision. */
+const restDecided = (d: PayrollDay) =>
+  !d.shift && !d.leave && d.workedMinutes > 0 && d.workedMinutes < REST_HALF_DAY && d.pay !== null && d.flags.length === 0;
+
+/** What the owner chose for one day, in centavos. */
+type Decision = { deduct: number } | { restDayPay: number };
+
+function resultText(decision: Decision): string {
+  if ('restDayPay' in decision) return `${formatPesos(decision.restDayPay)} for rest day work`;
+  return decision.deduct === 0 ? 'full day paid' : `${formatPesos(decision.deduct)} deducted`;
+}
 /** Hours but no amount, and nothing left to review. Usually nobody has set a daily rate. */
 const missingPay = (d: PayrollDay) => d.pay === null && d.flags.length === 0 && d.workedMinutes > 0;
 
@@ -38,7 +53,7 @@ function DayRow({ day: d, name, busy, onDecide }: {
   day: PayrollDay;
   name: string;
   busy: boolean;
-  onDecide: (deduct: number) => void;
+  onDecide: (decision: Decision) => void;
 }) {
   return (
     <tr>
@@ -77,7 +92,28 @@ function DayRow({ day: d, name, busy, onDecide }: {
         {undecided(d) && needsChecking(d) && (
           <span className="entry-note muted">Fix the record first, then decide the short time.</span>
         )}
-        {undecided(d) && !needsChecking(d) && <ShortDecision name={name} day={d} disabled={busy} onDecide={onDecide} />}
+        {undecided(d) && !needsChecking(d) && (
+          <ShortDecision name={name} day={d} disabled={busy} onDecide={(deduct) => onDecide({ deduct })} />
+        )}
+        {restUndecided(d) && (
+          <span className="entry-note">
+            <span className="badge open">Rest day pay not decided</span>
+          </span>
+        )}
+        {restUndecided(d) && needsChecking(d) && (
+          <span className="entry-note muted">Fix the record first, then decide the rest day pay.</span>
+        )}
+        {((restUndecided(d) && !needsChecking(d)) || restDecided(d)) && (
+          <RestDayDecision
+            // Starts empty again once an amount is saved.
+            key={String(d.pay)}
+            name={name}
+            day={d}
+            decided={restDecided(d)}
+            disabled={busy}
+            onDecide={(restDayPay) => onDecide({ restDayPay })}
+          />
+        )}
       </td>
     </tr>
   );
@@ -86,7 +122,7 @@ function DayRow({ day: d, name, busy, onDecide }: {
 function PersonReport({ person, busy, onDecide }: {
   person: PayrollPerson;
   busy: boolean;
-  onDecide: (date: string, deduct: number) => void;
+  onDecide: (date: string, decision: Decision) => void;
 }) {
   const { name, days, totals } = person;
   const pending = Boolean(totals.pending) || days.some((d) => d.flags.length > 0);
@@ -156,7 +192,7 @@ function PersonReport({ person, busy, onDecide }: {
                   day={d}
                   name={name}
                   busy={busy}
-                  onDecide={(deduct) => onDecide(d.date, deduct)}
+                  onDecide={(decision) => onDecide(d.date, decision)}
                 />
               ))}
             </tbody>
@@ -189,17 +225,18 @@ function CutoffReport({ from, to }: Cutoff) {
   const [done, setDone] = useState<string | null>(null);
   const staff = report.data?.staff;
 
-  function decide(person: PayrollPerson, date: string, deduct: number) {
+  function decide(person: PayrollPerson, date: string, decision: Decision) {
     setDone(null);
     void run(async () => {
       try {
-        await api.decideShortTime({ staffId: person.staffId, date, deduct });
+        const { staffId } = person;
+        if ('restDayPay' in decision) await api.decideRestDay({ staffId, date, pay: decision.restDayPay });
+        else await api.decideShortTime({ staffId, date, deduct: decision.deduct });
       } catch (err) {
         if (err instanceof ApiError && (err.status === 404 || STALE_CODES.includes(err.code))) void report.reload();
         throw err;
       }
-      const result = deduct === 0 ? 'full day paid' : `${formatPesos(deduct)} deducted`;
-      setDone(`Saved for ${person.name} on ${formatDay(date)}: ${result}.`);
+      setDone(`Saved for ${person.name} on ${formatDay(date)}: ${resultText(decision)}.`);
       // The buttons stay off until the new report is in, so nobody decides the same day twice.
       await report.reload();
     });
@@ -234,7 +271,7 @@ function CutoffReport({ from, to }: Cutoff) {
       {report.loading && !report.data && <p className="muted">Loading payroll…</p>}
       {staff?.length === 0 && <p className="muted">No staff in this cutoff.</p>}
       {staff?.map((p) => (
-        <PersonReport key={p.staffId} person={p} busy={busy} onDecide={(date, deduct) => decide(p, date, deduct)} />
+        <PersonReport key={p.staffId} person={p} busy={busy} onDecide={(date, decision) => decide(p, date, decision)} />
       ))}
     </>
   );
