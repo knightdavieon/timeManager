@@ -31,6 +31,8 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
   /** A punch whose In or Out question is showing. Only in memory, so a reload lets it sync. */
   const heldRef = useRef<string | null>(null);
   const running = useRef<Promise<unknown> | null>(null);
+  /** How often the browser reported a lost connection. */
+  const drops = useRef(0);
 
   const setOffline = useCallback((value: boolean) => {
     offlineRef.current = value;
@@ -40,10 +42,12 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
   /** One sync at a time; callers during a sync share it. Resolves with the error, or null. */
   const sync = useCallback((): Promise<unknown> => {
     running.current ??= (async () => {
+      const dropsBefore = drops.current;
       try {
         const sent = await sendSaved(api, () => heldRef.current);
         kioskCache.syncedAt.set(Date.now());
-        setOffline(false);
+        // An answer to a request from before a drop does not mean the connection is back.
+        if (drops.current === dropsBefore) setOffline(false);
         if (sent) onSent();
         return null;
       } catch (err) {
@@ -62,18 +66,26 @@ export function useSync(api: Api, onError: (err: unknown) => void, onSent: () =>
 
   useEffect(() => {
     const start = () => void sync();
-    const lost = () => setOffline(true);
+    const lost = () => {
+      drops.current++;
+      setOffline(true);
+    };
+    const back = () => {
+      // A sync from before the drop cannot tell that the connection is back, so follow it with a new one.
+      if (running.current && offlineRef.current) void running.current.then(() => offlineRef.current && sync());
+      else start();
+    };
     const visible = () => {
       if (document.visibilityState === 'visible') start();
     };
     start();
     const timer = setInterval(start, SYNC_EVERY_MS);
-    window.addEventListener('online', start);
+    window.addEventListener('online', back);
     window.addEventListener('offline', lost);
     document.addEventListener('visibilitychange', visible);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('online', start);
+      window.removeEventListener('online', back);
       window.removeEventListener('offline', lost);
       document.removeEventListener('visibilitychange', visible);
     };
