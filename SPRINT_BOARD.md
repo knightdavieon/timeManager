@@ -1,15 +1,19 @@
 # Sprint board
-Current batch: 8 (Milestone 1, saved answers and screen changes)
+Current batch: 9 (Milestone 1, correction and leave requests)
 
 ## To do
 
 ## In progress
 ## Review
-- [ ] B14 (backend) Save In/Out answers on unanswered punches
-- [ ] F14 (frontend) Show and change saved answers
-- [ ] F15 (frontend) Bigger logo, smaller name, clock on the kiosk
+- [ ] B15 (backend) Correction requests
+- [ ] B16 (backend) Leave requests
+- [ ] F16 (frontend) Kiosk correction and leave requests
+- [ ] F17 (frontend) Owner review of requests
 
 ## Done
+- [x] B14 (backend) Save In/Out answers on unanswered punches
+- [x] F14 (frontend) Show and change saved answers
+- [x] F15 (frontend) Bigger logo, smaller name, clock on the kiosk
 - [x] B12 (backend) Unanswered punches saved for review; no overlapping hours
 - [x] B13 (backend) Missed clock-out alert by Telegram
 - [x] F13 (frontend) Save unanswered punches; review screen for them

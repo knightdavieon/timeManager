@@ -10,6 +10,8 @@ Built, waiting for the owner to merge and test:
 - Missed clock-out alert by Telegram (off until set up)
 - Owner can save In/Out answers on unanswered punches
 - Bigger logo, smaller app name, live clock on the kiosk
+- Correction and unpaid leave requests from the tablet, approved by owners
+- Fixed: kiosk could forget it was offline, or lose a "not sent" message
 
 ### Rolling back to v0.9.0
 1. Make sure every tablet shows nothing unsynced, and decide open punch issues.
