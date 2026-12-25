@@ -8,6 +8,8 @@ Built, waiting for the owner to merge and test:
 - Unanswered In/Out punches are saved for owner review
 - Overlapping hours are not allowed
 - Missed clock-out alert by Telegram (off until set up)
+- Owner can save In/Out answers on unanswered punches
+- Bigger logo, smaller app name, live clock on the kiosk
 
 ### Rolling back to v0.9.0
 1. Make sure every tablet shows nothing unsynced, and decide open punch issues.
