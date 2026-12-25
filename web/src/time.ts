@@ -25,6 +25,11 @@ export function formatManilaTime(iso: string | Date): string {
   return new Intl.DateTimeFormat('en-PH', { timeZone: DISPLAY_TIME_ZONE, timeStyle: 'short' }).format(new Date(iso));
 }
 
+/** With seconds, for a running clock. */
+export function formatManilaClock(at: Date): string {
+  return new Intl.DateTimeFormat('en-PH', { timeZone: DISPLAY_TIME_ZONE, timeStyle: 'medium' }).format(at);
+}
+
 /*
  * A "day" below is a Manila calendar date, "YYYY-MM-DD", as used by <input type="date">.
  * Manila is UTC+8 all year, so a fixed offset is exact whatever time zone the browser is in.

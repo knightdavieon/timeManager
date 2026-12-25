@@ -90,7 +90,7 @@ export function createApi(
 
     // Saved punches that could not be applied (owner)
     listPunchIssues: () => user<PunchIssue[]>('GET', '/punch-issues'),
-    /** `action` is needed only when the punch's own action is "unknown". */
+    /** `action` answers a NO_ACTION punch. The server saves it even when it then answers PUNCH_CONFLICT. */
     approvePunchIssue: (id: string, action?: PunchAction) =>
       user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/approve`, action && { action }),
     rejectPunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/reject`),

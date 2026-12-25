@@ -265,6 +265,29 @@ describe('owner punch issues', () => {
     expect(calls('POST', '/punch-issues').map((r) => r.body)).toEqual([{ action: 'out' }]);
   });
 
+  it('shows an answer that was saved but not applied, and lets the owner change it', async () => {
+    const user = userEvent.setup();
+    const { calls } = owner('punch-issues');
+    await screen.findByText(/Nobody answered In or Out/);
+    await user.click(issue(/Bea Barista/).getByRole('radio', { name: 'In' }));
+    await decide(/Bea Barista/, 'Approve');
+    // Bea is already clocked in.
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/In was saved for Bea Barista, but it is not applied yet/);
+    expect(alert).toHaveTextContent(/What to do next/);
+    expect(calls('GET', '/punch-issues')).toHaveLength(2);
+    const row = screen.getByRole('row', { name: /Bea Barista/ });
+    expect(row).toHaveTextContent(/Clock in.*Saved, not applied yet/);
+    expect(issue(/Bea Barista/).getByRole('radio', { name: 'In' })).toBeChecked();
+
+    await user.click(issue(/Bea Barista/).getByRole('radio', { name: 'Out' }));
+    await decide(/Bea Barista/, 'Approve');
+    const decided = within(await screen.findByRole('region', { name: 'Already decided' }));
+    expect(decided.getByRole('row', { name: /Bea Barista Clock out/ })).not.toHaveTextContent(/not applied/);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(calls('POST', '/punch-issues').map((r) => r.body)).toEqual([{ action: 'in' }, { action: 'out' }]);
+  });
+
   it('names the held clock out that may be approved with a clock in', async () => {
     const user = userEvent.setup();
     const held = (id: string, staffId: string, action: string, time: string, reason: string) => ({

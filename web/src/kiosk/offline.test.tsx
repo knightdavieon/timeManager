@@ -81,6 +81,12 @@ const apiWith = (answer: (body: SyncInput) => unknown) =>
   createApi((async (req) => answer(req.body as SyncInput)) as Transport);
 
 describe('punching without a connection', () => {
+  it('shows the clock', async () => {
+    openKiosk();
+    await waitFor(() => expect(syncText()).toHaveTextContent('No connection to the server'));
+    expect(screen.getByRole('group', { name: 'Time in Manila' })).toHaveTextContent(/\d:\d\d:\d\d/);
+  });
+
   it('opens from saved names and saves the punch with an encrypted PIN, claiming nothing', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m));
     openKiosk();
