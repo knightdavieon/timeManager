@@ -228,3 +228,83 @@ No overlapping hours
 - While the punch is open, a later approve call may send a different action,
   which replaces the saved one. With no action sent, the saved one is used.
   VALIDATION_ERROR applies only when there is neither.
+
+# Corrections, payroll, leave
+
+Money is in centavos (integers). Dates are Asia/Manila "YYYY-MM-DD".
+Settings, rates and review routes are owner only. Kiosk routes need
+X-Device-Token and an internet connection, and share the PIN lockout of punching.
+
+## Settings
+- GET /pay-settings, PUT /pay-settings
+  { cutoffDay: 15, overtimeMinimum: 60, roundingStep: 30,
+    nightStart: "22:00", nightEnd: "05:00", overtimePay: 5000,
+    nightPayPerHour: 0, restDayPercent: 0, regularHolidayWorkedPercent: 0,
+    regularHolidayOffPercent: 0, specialHolidayWorkedPercent: 0 }
+  Percents are extra, on top of the daily rate.
+- Cutoffs: day 1 to cutoffDay, and the next day to month end.
+- GET /holidays?year=, POST /holidays { date, name, type: "regular"|"special" },
+  DELETE /holidays/:id
+- PUT /staff/:id/rate { dailyRate, effectiveFrom } ; GET /staff/:id/rates
+  Earlier rates are kept, so past cutoffs do not change.
+
+## Day rules
+- A shift belongs to the date it starts. A day with no shift is a rest day.
+- Early arrival does not count.
+- Short time: late arrival plus early leaving, rounded down to roundingStep.
+- Overtime: time after the scheduled end. Under overtimeMinimum is nothing;
+  otherwise counted from the scheduled end, rounded down to roundingStep.
+- Offset: overtime in the same cutoff fills short time automatically, before or
+  after it, taking the earliest overtime first. Each offset is listed.
+- overtimePay is paid once for a day that still has at least overtimeMinimum
+  of overtime after offset.
+- Short time left after offset is flagged. An owner chooses to pay the full day
+  or deduct an amount they enter. Pay shows "pending" until then.
+- A missed scheduled day with no punches is unpaid and is not offset.
+- An entry that is open, auto-closed, or has an unreviewed punch is flagged
+  "needs checking"; that day's pay is pending.
+- Work on a rest day or holiday is listed in hours. The daily rate applies,
+  plus the matching percent.
+
+## Cutoff report and export
+- GET /payroll?from=&to= -> { from, to, unsyncedWarning, staff: [ { staffId,
+    name, days: [...], totals: { workedMinutes, shortMinutes, offsetMinutes,
+    overtimeMinutes, nightMinutes, restDayMinutes, regularHolidayMinutes,
+    specialHolidayMinutes, pay, pending } } ] }
+  from and to must be one cutoff.
+- POST /payroll/short-decisions { staffId, date, deduct } (0 = pay full day)
+- GET /payroll/export?from=&to= -> CSV per person: hours only, no money.
+- unsyncedWarning is true if a tablet has not synced since the cutoff ended
+  or has unsynced punches.
+
+## Correction requests
+- POST /kiosk/corrections { staffId, pin, date, clockIn, clockOut, reason }
+  Current cutoff only.
+- GET /corrections ; POST /corrections/:id/approve ; POST /corrections/:id/reject
+- Approval changes or adds the entry. The original values and the history are
+  kept. Overlapping hours are refused (PUNCH_CONFLICT).
+
+## Leave requests (unpaid only)
+- POST /kiosk/leave { staffId, pin, fromDate, toDate, reason }
+- GET /leave ; POST /leave/:id/approve ; POST /leave/:id/reject
+- Approved leave days are unpaid and are not counted as short.
+
+## Corrections, payroll, leave: responses
+
+- POST /kiosk/corrections and POST /kiosk/leave -> 201 { id }
+  PIN errors are the same as for punching.
+- clockIn and clockOut in a correction are ISO 8601 UTC; both are required.
+- GET /corrections -> [ { id, staffId, staffName, date, clockIn, clockOut,
+  originalClockIn, originalClockOut, reason, status, createdAt,
+  decidedBy, decidedAt } ]
+- GET /leave -> [ { id, staffId, staffName, fromDate, toDate, reason,
+  status, createdAt, decidedBy, decidedAt } ]
+- status: "open"|"approved"|"rejected"
+- payroll days: [ { date, shift, entries, workedMinutes, shortMinutes,
+  offsetMinutes, overtimeMinutes, leave: boolean, holiday, pay,
+  flags: [ "SHORT_UNDECIDED"|"NEEDS_CHECKING" ] } ]
+  shift, holiday and pay may be null.
+- Successful approve, reject, delete and short decisions -> 204.
+  Successful PUT and POST for settings, rates and holidays -> the saved record.
+- Errors: VALIDATION_ERROR (400), OUTSIDE_CUTOFF (400), NOT_FOUND (404),
+  ALREADY_DECIDED (409), PUNCH_CONFLICT (409)

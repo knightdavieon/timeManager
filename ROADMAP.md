@@ -7,7 +7,7 @@ Finish the prototype, then:
 2. Correction requests
 3. Missed clock-out alert by Telegram
 4. Cutoff export (CSV or Excel), with offset of late and half-day hours from overtime
-   (offset details still to be agreed)
+   (pay rules agreed; see API_CONTRACT.md)
 5. Leave requests
 
 Added by the owner: bigger logo, smaller app name, and a clock on the kiosk page.
@@ -15,7 +15,7 @@ Added by the owner: bigger logo, smaller app name, and a clock on the kiosk page
 Not included: deployment readiness (Dockerfile, single-port serving), skipped by the owner.
 Deferred: domain, backups, offline test on the real tablet (after production deployment).
 
-Status: offline kiosk contract approved. Pay rules for the export still needed.
+Status: offline kiosk built. Corrections, leave and payroll contract approved.
 
 ## Next, after v1.0: deploy to the VPS
 - Its own Docker image: Dockerfile, port 3000, database in /data, secrets from environment variables
