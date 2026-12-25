@@ -13,6 +13,7 @@ import type {
   PayrollPerson,
   PaySettings,
   PunchIssue,
+  RestDayDecisionInput,
   Shift,
   ShortDecisionInput,
   TimeEntry,
@@ -32,6 +33,10 @@ const DEFAULTS: PaySettings = {
   specialHolidayWorkedPercent: 0,
 };
 
+/** Minutes worked on a rest day that pay the full and the half daily rate. Less is the owner's choice. */
+const REST_FULL = 480;
+const REST_HALF = 240;
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const invalid = (message: string) => new ApiError(400, 'VALIDATION_ERROR', message);
@@ -39,7 +44,7 @@ const notFound = () => new ApiError(404, 'NOT_FOUND', 'Not found.');
 const isWhole = (value: unknown, min = 0) => Number.isInteger(value) && (value as number) >= min;
 const sum = <T>(list: T[], value: (item: T) => number) => list.reduce((n, x) => n + value(x), 0);
 
-/** Last cutoff: Sam has undecided short time and an unclosed day, Bea has overtime that offsets short time. */
+/** Last cutoff: Sam has undecided short time, an unclosed day and short work on a rest day, Bea has overtime that offsets short time. */
 export function seedPayroll(today: string): { shifts: Shift[]; entries: TimeEntry[] } {
   const { from } = previousCutoff(cutoffFor(today, DEFAULTS.cutoffDay), DEFAULTS.cutoffDay);
   const shifts: Shift[] = [];
@@ -54,6 +59,8 @@ export function seedPayroll(today: string): { shifts: Shift[]; entries: TimeEntr
   add('u-staff', 0, '07:55', '16:00');
   add('u-staff', 1, '08:40', '16:00');
   add('u-staff', 2, '08:00', null);
+  const restDay = addDays(from, 3);
+  entries.push(newEntry('e-pay-rest', 'u-staff', manilaToUtc(restDay, '09:00'), manilaToUtc(restDay, '12:00')));
   add('u-staff2', 0, '09:00', '16:00');
   add('u-staff2', 1, '08:00', '18:00');
   return { shifts, entries };
@@ -86,11 +93,22 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
   ]);
   /** Centavos to deduct, by "staffId date". */
   const decisions = new Map<string, number>();
+  /** Chosen rest day pay, by "staffId date". It counts only while the worked minutes are the same. */
+  const restDecisions = new Map<string, { pay: number; workedMinutes: number }>();
 
   const rateOn = (staffId: string, date: string) =>
     (rates.get(staffId) ?? [])
       .filter((r) => r.effectiveFrom <= date)
       .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]?.dailyRate;
+
+  /** Percents on top of the daily rate for a day that was worked. */
+  const extraPercent = (d: Pick<PayrollDay, 'shift' | 'holiday'>) =>
+    (d.shift ? 0 : settings.restDayPercent) +
+    (d.holiday?.type === 'regular' ? settings.regularHolidayWorkedPercent : 0) +
+    (d.holiday?.type === 'special' ? settings.specialHolidayWorkedPercent : 0);
+
+  const ownerDecidesRest = (d: PayrollDay) =>
+    !d.shift && d.workedMinutes > 0 && d.workedMinutes < REST_HALF && !d.flags.includes('NEEDS_CHECKING');
 
   function nightMinutes(date: string, worked: { start: string; end: string }[]): number {
     const { nightStart, nightEnd } = settings;
@@ -164,6 +182,10 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
     for (const d of days) {
       const deduct = decisions.get(`${id} ${d.date}`);
       if (d.shortMinutes > d.offsetMinutes && deduct === undefined) d.flags.push('SHORT_UNDECIDED');
+      const chosen = restDecisions.get(`${id} ${d.date}`);
+      const restPay = chosen?.workedMinutes === d.workedMinutes ? chosen.pay : undefined;
+      const ownerDecides = ownerDecidesRest(d);
+      if (ownerDecides && restPay === undefined) d.flags.push('REST_DAY_UNDECIDED');
       const rate = rateOn(id, d.date);
       if (d.flags.length > 0 || rate === undefined) continue;
       const percentOf = (percent: number) => Math.round((rate * percent) / 100);
@@ -171,11 +193,10 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
         d.pay = !d.leave && d.holiday?.type === 'regular' ? percentOf(settings.regularHolidayOffPercent) : 0;
         continue;
       }
+      const full = 100 + extraPercent(d);
+      const base = ownerDecides ? restPay! : percentOf(d.shift || d.workedMinutes >= REST_FULL ? full : full / 2);
       d.pay =
-        rate +
-        (d.shift ? 0 : percentOf(settings.restDayPercent)) +
-        (d.holiday?.type === 'regular' ? percentOf(settings.regularHolidayWorkedPercent) : 0) +
-        (d.holiday?.type === 'special' ? percentOf(settings.specialHolidayWorkedPercent) : 0) +
+        base +
         (left.get(d.date)! >= Math.max(1, overtimeMinimum) ? settings.overtimePay : 0) +
         Math.round((d.night * settings.nightPayPerHour) / 60) -
         (d.shortMinutes > d.offsetMinutes ? (deduct ?? 0) : 0);
@@ -263,6 +284,18 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
     decisions.set(`${staffId} ${date}`, deduct);
   }
 
+  function decideRestDay({ staffId, date, pay }: RestDayDecisionInput): void {
+    if (!isWhole(pay) || !DAY.test(date ?? '')) throw invalid('A date and an amount are required.');
+    const found = staff().find((s) => s.id === staffId);
+    if (!found) throw notFound();
+    const { from, to } = cutoffFor(date, settings.cutoffDay);
+    const day = person(found, from, to).days.find((d) => d.date === date);
+    if (!day || !ownerDecidesRest(day)) throw invalid('Nothing to decide on that day.');
+    const most = Math.round(((rateOn(staffId, date) ?? 0) * (100 + extraPercent(day))) / 100);
+    if (pay > most) throw invalid('More than the daily rate and its percents.');
+    restDecisions.set(`${staffId} ${date}`, { pay, workedMinutes: day.workedMinutes });
+  }
+
   return {
     cutoffDay: () => settings.cutoffDay,
 
@@ -309,6 +342,8 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
           return report(query);
         case 'POST /payroll/short-decisions':
           return decideShort((body ?? {}) as ShortDecisionInput);
+        case 'POST /payroll/rest-day-decisions':
+          return decideRestDay((body ?? {}) as RestDayDecisionInput);
         case 'GET /payroll/export':
           return toCsv(report(query));
         default:

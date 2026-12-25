@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDays } from '../time';
 import { createApi } from './client';
 import { createMockTransport } from './mock';
+import { newEntry } from './mockOffline';
+import { createMockPayroll } from './mockPayroll';
+import type { Payroll, PayrollDay } from './types';
 
 const setup = (userId = 'u-owner') => createApi(createMockTransport({ delayMs: 0 }), () => `mock-token-${userId}`);
 const last = { from: '2026-12-01', to: '2026-12-15' };
@@ -25,6 +28,7 @@ describe('mock payroll', () => {
       { shortMinutes: 30, offsetMinutes: 0, pay: null, flags: ['SHORT_UNDECIDED'] },
       { pay: null, flags: ['NEEDS_CHECKING'] },
     ]);
+    expect(sam.days[3]).toMatchObject({ shift: null, workedMinutes: 180, pay: null, flags: ['REST_DAY_UNDECIDED'] });
     expect(sam.totals).toMatchObject({ pay: 60000, pending: true });
     expect(bea.days.slice(0, 2)).toMatchObject([
       { shortMinutes: 60, offsetMinutes: 60, pay: 65050 },
@@ -40,6 +44,75 @@ describe('mock payroll', () => {
     const [sam] = (await api.payroll(last.from, last.to)).staff;
     expect(sam.days[1]).toMatchObject({ pay: 57500, flags: [] });
     await expect(api.decideShortTime(decision)).rejects.toMatchObject({ status: 409, code: 'ALREADY_DECIDED' });
+  });
+
+  describe('rest day pay', () => {
+    const date = day(3);
+    /** One rest day of so many minutes from 20:00 Manila, at a daily rate of 600 pesos. */
+    function restDay(minutes: number) {
+      const start = `${date}T12:00:00.000Z`;
+      const entry = newEntry('e', 'u-staff', start, new Date(Date.parse(start) + minutes * 60_000).toISOString());
+      const mock = createMockPayroll({
+        staff: () => [{ id: 'u-staff', name: 'Sam' }],
+        shifts: () => [],
+        entries: [entry],
+        issues: [],
+        devices: [],
+        leave: () => [],
+      });
+      const send = (method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) =>
+        mock.handle(method, path, new URLSearchParams(last), body);
+      return {
+        entry,
+        read: (): PayrollDay => (send('GET', '/payroll') as Payroll).staff[0].days[0],
+        decide: (pay: number, staffId = 'u-staff') =>
+          send('POST', '/payroll/rest-day-decisions', { staffId, date, pay }),
+        settings: (body: object) => send('PUT', '/pay-settings', body),
+      };
+    }
+
+    it.each([
+      [1, null],
+      [239, null],
+      [240, 30000],
+      [479, 30000],
+      [480, 60000],
+    ])('%i minutes pay %s', (minutes, pay) => {
+      expect(restDay(minutes).read()).toMatchObject({
+        workedMinutes: minutes,
+        overtimeMinutes: 0,
+        pay,
+        flags: pay === null ? ['REST_DAY_UNDECIDED'] : [],
+      });
+    });
+
+    it('applies the percent to the half amount, then adds night pay', () => {
+      const { read, settings } = restDay(240);
+      settings({ restDayPercent: 30, nightPayPerHour: 1000 });
+      expect(read().pay).toBe(39000 + 2000);
+    });
+
+    it('takes an amount up to the full rate plus percents, replaces it, and adds night pay', () => {
+      const { read, decide, settings } = restDay(180);
+      settings({ restDayPercent: 30, nightPayPerHour: 1000 });
+      expect(() => decide(78001)).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      decide(78000);
+      expect(read()).toMatchObject({ pay: 79000, flags: [] });
+      decide(0);
+      expect(read()).toMatchObject({ pay: 1000, flags: [] });
+    });
+
+    it('asks again when the worked minutes change', () => {
+      const { entry, read, decide } = restDay(180);
+      decide(20000);
+      entry.clockOut = `${date}T14:00:00.000Z`;
+      expect(read()).toMatchObject({ pay: null, flags: ['REST_DAY_UNDECIDED'] });
+    });
+
+    it('refuses a day that is paid automatically, and unknown staff', () => {
+      expect(() => restDay(240).decide(100)).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(() => restDay(180).decide(100, 'nobody')).toThrow(expect.objectContaining({ status: 404 }));
+    });
   });
 
   it('refuses dates that are not one cutoff, and staff', async () => {

@@ -38,8 +38,8 @@ npm run dev            # http://localhost:5173
     Bea's correction overlaps a record, so approving it is refused unless that record is ticked.
     The pay period follows the cutoff day in the pay settings. Requests need a connection and are never saved on the tablet.
   - Pay: rules, daily rates and holidays are under `/owner/pay-settings`, the cutoff report under `/owner/payroll`.
-    Choose **Previous cutoff** for the samples: Sam has short time to decide and a day to check, and Bea has overtime
-    that offsets short time. The mock's pay math is only for trying the screens; the backend decides the real amounts.
+    Choose **Previous cutoff** for the samples: Sam has short time to decide, a day to check and 3 hours on
+    a rest day that need an amount, and Bea has overtime that offsets short time. The mock's pay math is only for trying the screens; the backend decides the real amounts.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
 

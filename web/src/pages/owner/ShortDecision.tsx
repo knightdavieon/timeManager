@@ -20,7 +20,7 @@ export function ShortDecision({ name, day, disabled, onDecide }: Props) {
   const final = 'You may not be able to change this later.';
 
   return (
-    <div className="short-decision" role="group" aria-label={`Short time for ${name} on ${formatDay(day.date)}`}>
+    <div className="pay-decision" role="group" aria-label={`Short time for ${name} on ${formatDay(day.date)}`}>
       <span className="muted">
         Short {formatMinutes(day.shortMinutes)}, offset {formatMinutes(day.offsetMinutes)}. Choose:
       </span>
