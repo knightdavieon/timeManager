@@ -32,7 +32,7 @@ npm run dev            # http://localhost:5173
   - Kiosk (`/kiosk`): pairing code `123456` (`000001` acts expired, `000002` already used), PINs `1234` (Sam Staff) and `5678` (Bea Barista).
     Online punches live in memory and reset on reload; the pairing and unsent saved punches are remembered.
     Three sample punch issues are under `/owner/punch-issues`. Approving Sam's clock in approves the clock out too.
-    Bea's has no In or Out: approve it as Out, because Bea is clocked in.
+    Bea's has no In or Out. Bea is clocked in, so approving it as In only saves the answer; change it to Out to apply it.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
 

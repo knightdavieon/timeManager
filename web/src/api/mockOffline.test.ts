@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encryptPin } from '../kiosk/pinCrypto';
 import { createMockOffline, newEntry } from './mockOffline';
-import type { PunchIssue, SavedAction } from './types';
+import type { PunchAction, PunchIssue, SavedAction } from './types';
 
 const at = (hour: number) => new Date(Date.UTC(2026, 11, 1, hour)).toISOString();
 
@@ -33,6 +33,21 @@ describe('mock saved punches', () => {
     expect(() => server.decide('p0', 'approve', 'O')).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
     server.decide('p0', 'approve', 'O', 'in');
     expect(issues.map((i) => i.status)).toEqual(['approved', 'open']);
+  });
+
+  it('keeps the answer of a punch that does not fit, uses it for another approval, and lets it change', async () => {
+    const { server, issues, punch, sync, hours } = await setup();
+    await sync(punch('unknown', 8), punch('unknown', 11));
+    const refused = (id: string, action?: PunchAction) =>
+      expect(() => server.decide(id, 'approve', 'O', action)).toThrow(expect.objectContaining({ code: 'PUNCH_CONFLICT' }));
+    refused('p0', 'out');
+    refused('p0');
+    refused('p1', 'out');
+    expect(issues.map((i) => [i.action, i.status])).toEqual([['out', 'open'], ['out', 'open']]);
+    expect(hours()).toHaveLength(1);
+    server.decide('p0', 'approve', 'O', 'in');
+    expect(hours()).toEqual([[at(12), at(14)], [at(8), at(11)]]);
+    expect(issues.map((i) => [i.action, i.status])).toEqual([['in', 'approved'], ['out', 'approved']]);
   });
 
   it('applies earlier hours only as a pair that ends in time', async () => {

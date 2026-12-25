@@ -124,7 +124,10 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   `WRONG_PIN`.
 - An unanswered punch (`unknown`) is only ever `WRONG_PIN` or `NO_ACTION`. So `NO_ACTION` can also
   mean that the PIN could not be checked (unknown key), or that the person is inactive. Approving it
-  stores the owner's answer as its action.
+  stores the owner's answer as its action, also when the answer is `PUNCH_CONFLICT`. The reason stays
+  `NO_ACTION`, which is how the server knows that the answer may still be changed while it is open.
+- Only approving the clock-in applies an earlier pair. If the clock-out is answered last, both
+  answers are saved, and approving the clock-in again (no action needed) applies them.
 - `FUTURE_TIME` allows 5 minutes, the same as `CLOCK_WRONG`, because tablet clocks run slightly off.
 - A punch is matched to the entries as they were at its `punchedAt`. `UNMATCHED` means a clock-in
   while clocked in, or a clock-out with nothing to close. `OVERLAP` means it would overlap other work.

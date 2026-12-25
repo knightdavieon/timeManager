@@ -99,12 +99,19 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .entry-note { display: block; margin-top: 0.25rem; font-size: 0.85rem; }
 .badge.overnight { align-self: flex-start; background: var(--info-bg); margin-top: 0.25rem; }
 
-.brand { display: flex; align-items: center; gap: 0.6rem; }
-.brand img { max-height: 2.5rem; max-width: 9rem; object-fit: contain; }
+/* min-width: 0 lets a wide logo shrink on a phone, so the name beside it still fits. */
+.brand { display: flex; align-items: center; gap: 0.6rem; min-width: 0; max-width: 100%; }
+.brand img { max-height: 4.5rem; max-width: 15rem; min-width: 0; object-fit: contain; }
+.brand img + * { font-size: 0.85rem; }
 .login .brand { flex-direction: column; text-align: center; }
-.login .brand img { max-height: 6rem; max-width: 100%; }
-.kiosk-brand { grid-column: 1 / -1; font-size: 1.3rem; }
-.kiosk-brand .brand img { max-height: 4rem; max-width: 14rem; }
+.login .brand img { max-height: 10rem; max-width: 100%; }
+.login .brand img + * { font-size: 1.2rem; }
+.kiosk-brand { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; font-size: 1.3rem; }
+.kiosk-brand .brand img { max-height: 7rem; max-width: 22rem; }
+.kiosk-brand .brand img + * { font-size: 1.05rem; }
+.kiosk-clock p { margin: 0; }
+.kiosk-clock .clock-time { font-size: clamp(2.5rem, 9vw, 4rem); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kiosk-clock .clock-date { font-size: 1.15rem; }
 .logo-preview { display: block; max-width: 100%; max-height: 8rem; margin-bottom: 1rem; }
 
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }

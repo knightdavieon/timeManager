@@ -1,3 +1,4 @@
+import type { KioskPunch } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
@@ -14,11 +15,21 @@ async function findOpenIssue(id: string) {
   return issue;
 }
 
-/** `action` is the owner's answer for an unanswered punch; it replaces "unknown" on the record. */
+/** `action` is the owner's answer for an unanswered punch; it replaces the one on the record. */
 const decide = (id: string, status: 'approved' | 'rejected', decidedById: string, action?: string) =>
   prisma.kioskPunch.update({ where: { id }, data: { status, decidedById, decidedAt: new Date(), action } });
 
-const answerSchema = z.object({ action: z.enum(['in', 'out']) });
+const answer = z.enum(['in', 'out']);
+const answerSchema = z.object({ action: answer });
+const optionalAnswerSchema = z.object({ action: answer.nullish() });
+
+/** The action to approve a punch with: the owner's answer if it needs one, else its own. */
+function actionFor(issue: KioskPunch, body: unknown): string {
+  if (issue.action === 'unknown') return answerSchema.parse(body).action;
+  // Answered in an earlier try that did not fit: the owner may still change that answer.
+  if (issue.reason === 'NO_ACTION') return optionalAnswerSchema.parse(body).action ?? issue.action;
+  return issue.action;
+}
 
 export const punchIssuesRouter = Router();
 
@@ -61,7 +72,11 @@ punchIssuesRouter.post('/punch-issues/:id/approve', async (req, res, next) => {
   try {
     await runExclusive(async () => {
       const issue = await findOpenIssue(req.params.id);
-      const action = issue.action === 'unknown' ? answerSchema.parse(req.body).action : issue.action;
+      const action = actionFor(issue, req.body ?? {});
+      // Saved on its own, so that the answer is kept even if the punch turns out not to fit.
+      if (issue.reason === 'NO_ACTION' && action !== issue.action) {
+        await prisma.kioskPunch.update({ where: { id: issue.id }, data: { action } });
+      }
       const staff = await prisma.user.findFirst({ where: { id: issue.staffId, role: 'staff' } });
       const now = new Date();
       const findOut = (after: Date, until: Date) =>
