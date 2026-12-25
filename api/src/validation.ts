@@ -2,8 +2,15 @@ import { z } from 'zod';
 
 /** ISO 8601 date-time with Z or an offset, parsed to a Date. */
 export const isoDateTime = z.iso
-  .datetime({ offset: true, error: 'must be an ISO 8601 date-time with Z or an offset' })
+  // abort: without it, checks on the whole body would still run on the unparsed text of a bad time.
+  .datetime({ offset: true, abort: true, error: 'must be an ISO 8601 date-time with Z or an offset' })
   .transform((s) => new Date(s));
+
+/** A calendar date, kept as text. */
+export const calendarDate = z.iso.date({ error: 'must be a date like 2026-12-31', abort: true });
+
+/** Why someone asks for a correction or leave. */
+export const requestReason = z.string().trim().min(1).max(500);
 
 /** A punch id made by the tablet. */
 export const punchId = z.guid('must be a UUID');

@@ -68,3 +68,24 @@ it('the shift alerts migration only adds its table', () => {
     db.close();
   }
 });
+
+it('the corrections and leave migration only adds its tables', () => {
+  const NAME = '20261227000000_corrections_and_leave';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    const objects = () =>
+      db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('correction_requests', 'leave_requests') ORDER BY name")
+        .all();
+    const before = objects();
+    expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(objects()).toEqual(before);
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});

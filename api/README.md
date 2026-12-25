@@ -48,6 +48,19 @@ everything recorded since, including punches the tablets have already deleted. I
 pair: after updating again a new one is made, and punches still saved with the old key are held as
 `UNKNOWN_KEY` for the owner to decide.
 
+### Rolling back corrections and leave
+The migration `20261227000000_corrections_and_leave` only adds the tables `correction_requests` and
+`leave_requests`, so the build before it (and v0.9.0) runs on the new database. **Keep the database
+as it is**; do not drop the tables or undo the migration.
+1. Decide the open requests first if you can.
+2. Stop the API and copy the database file.
+3. `git checkout` the earlier commit or tag, then in `api/`: `npm ci`, `npx prisma generate`,
+   `npm run build`. Start it. Do not run `prisma migrate dev` or `migrate reset`.
+
+While on the earlier build, requests are kept but cannot be filed, seen or decided. Corrections that
+were already approved stay in the time entries. Updating again (with `npm run db:deploy`) brings all
+requests back.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -142,6 +155,26 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   online clock-in right after it starts where that entry ends.
 - `lateMinutes` is worked out on every read from the current shifts, in whole minutes rounded down.
   Editing a past shift changes it, and entries from before this release get it too.
+
+## Correction and leave requests
+- Both take the PIN in the request, checked by the same code and with the same lockout count as
+  punching. A malformed request is refused before the PIN is checked. PINs are not stored or logged.
+- The current cutoff is worked out from the server's time in Manila: day 1 to 15, or 16 to month end.
+  It is only checked when a correction is filed, so the owner can still decide it later.
+- A correction's `clockIn` must be on its `date` in Manila, and its `clockOut` after that, by at most
+  24 hours and not in the future. Overnight work belongs to the date it starts.
+- A correction changes the person's first entry begun on that date that overlaps the requested times.
+  If none does, it adds an entry. If the new times would overlap any other entry, approving gives
+  `PUNCH_CONFLICT` and the request stays open.
+- While a request is open, `originalClockIn` and `originalClockOut` show the entry as it is now, which
+  is what approving would change. Both are null if it would add one; only `originalClockOut` is null
+  if that entry is still open. The decision copies them to the request, where they stay.
+- An approved change sets `autoClosed` to false, so a late synced clock-out cannot replace it. The
+  received times, flags and device of the real punches stay on the entry. An added entry has none.
+- History: `correction_requests` keeps every request, who decided it and when, the original values,
+  and the id of the entry (`entryId`). Several corrections of one entry share that id.
+- Leave may be in the past or future and has no maximum length. Approving it changes no shifts or
+  time entries.
 
 ## Clock-out alerts (Telegram)
 Two hours after a shift ends, the owner gets a message if the person clocked in for it and has no
