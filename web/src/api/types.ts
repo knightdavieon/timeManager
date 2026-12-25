@@ -197,6 +197,41 @@ export interface PunchIssue {
   decidedAt: string | null;
 }
 
+/** What a correction asks for, from the kiosk. `date` is a Manila date; the times are UTC. */
+export interface CorrectionInput {
+  date: string;
+  clockIn: string;
+  clockOut: string;
+  reason: string;
+}
+
+/** Manila dates, both included. */
+export interface LeaveInput {
+  fromDate: string;
+  toDate: string;
+  reason: string;
+}
+
+/** What every request waiting for the owner has in common. */
+export interface StaffRequest {
+  id: string;
+  staffId: string;
+  staffName: string;
+  reason: string;
+  status: 'open' | 'approved' | 'rejected';
+  createdAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+
+export interface Correction extends StaffRequest, CorrectionInput {
+  /** Null when nothing was recorded. */
+  originalClockIn: string | null;
+  originalClockOut: string | null;
+}
+
+export interface Leave extends StaffRequest, LeaveInput {}
+
 export interface TimesheetRow {
   staffId: string;
   name: string;

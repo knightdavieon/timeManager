@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult, type SavedAction, type WhoIsIn } from '../api';
 import { Brand } from '../branding/Logo';
 import { formatManilaDateTime } from '../time';
-import { isDeviceError, kioskErrorMessage } from './errors';
+import { isDeviceError, kioskErrorMessage, wasRejected } from './errors';
 import { KioskClock } from './KioskClock';
 import { kioskCache, type CacheItem } from './kioskCache';
 import { PIN_IDLE_MS, PinPad } from './PinPad';
 import { punchStore } from './punchStore';
+import { RequestFlow, type RequestKind, type RequestOutcome } from './RequestFlow';
 import { submitPunch } from './submitPunch';
 import { SyncStatus } from './SyncStatus';
 import { useAppInstall, useStorageRefused } from './useAppInstall';
@@ -27,7 +28,9 @@ type Step =
   /** The online try failed: the punch is saved as "unknown", and the answer fills in the action. */
   | { view: 'ask'; staff: KioskStaff }
   | { view: 'result'; result: PunchResult; asked?: PunchAction }
-  | { view: 'saved'; staff: KioskStaff; action: SavedAction; punchedAt: string };
+  | { view: 'saved'; staff: KioskStaff; action: SavedAction; punchedAt: string }
+  /** Has its own steps and timers. */
+  | { view: 'request'; kind: RequestKind };
 
 interface Props {
   api: Api;
@@ -162,7 +165,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   }, []);
 
   useEffect(() => {
-    if (step.view === 'names' || step.view === 'pin') return;
+    if (step.view === 'names' || step.view === 'pin' || step.view === 'request') return;
     const timer =
       step.view === 'ask'
         ? setTimeout(() => void answer(step.staff, null), ASK_MS)
@@ -245,6 +248,36 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
     release(await showKept(person, asked.punchedAt, known ? action : 'unknown'));
   }
 
+  /**
+   * Sends a correction or leave request once. Never kept on the tablet: it needs the server.
+   * Like a punch, it holds back a refused device until the outcome is known.
+   */
+  async function sendRequest(person: KioskStaff, send: () => Promise<{ id: string }>): Promise<RequestOutcome> {
+    if (link.isOffline()) return { kind: 'refused', error: new ApiError(0, 'NETWORK_ERROR', 'Offline.') };
+    inFlight.current = true;
+    let note = `The request for ${person.name} was NOT sent. Send it again after this tablet is paired.`;
+    let outcome: RequestOutcome;
+    try {
+      const filed = await send();
+      if (filed?.id == null) throw new ApiError(0, 'NETWORK_ERROR', 'Unexpected answer.');
+      note = `The request for ${person.name} was sent to the owner.`;
+      outcome = { kind: 'sent' };
+    } catch (err) {
+      if (wasRejected(err)) {
+        if (isDeviceError(err)) refused.current = err;
+        if (err instanceof ApiError && err.code === 'STAFF_INACTIVE') void staff.refresh();
+        outcome = { kind: 'refused', error: err };
+      } else {
+        // An error reported by our own server says nothing about the connection.
+        if (err instanceof ApiError && (err.code === 'NETWORK_ERROR' || err.code === 'HTTP_ERROR')) link.onUnclear();
+        note = `The request for ${person.name} was not confirmed. Ask the owner if they received it.`;
+        outcome = { kind: 'unclear' };
+      }
+    }
+    release(note);
+    return outcome;
+  }
+
   /** When the list says this person is in. Unknown if two people share the name, as the list has names only. */
   function inSince(person: KioskStaff): string | undefined {
     if (staff.items?.filter((s) => s.name === person.name).length !== 1) return undefined;
@@ -295,7 +328,39 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                 </button>
               ))}
             </div>
+            <div className="request-links">
+              {(
+                [
+                  ['correction', 'Fix my hours'],
+                  ['leave', 'Ask for leave'],
+                ] as const
+              ).map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  disabled={offline || !staff.items?.length}
+                  onClick={() => {
+                    setError(null);
+                    setStep({ view: 'request', kind });
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              {offline && <p className="muted">Fixing hours and asking for leave need an internet connection.</p>}
+            </div>
           </section>
+        )}
+
+        {step.view === 'request' && (
+          <RequestFlow
+            api={api}
+            kind={step.kind}
+            staff={staff.items ?? []}
+            offline={offline}
+            send={sendRequest}
+            onClose={showNames}
+          />
         )}
 
         {step.view === 'action' && (
