@@ -75,6 +75,20 @@ entries. It again picks the record to change by itself, so leave requests with s
 shows only the earliest replaced record of a request. After updating again (with `npm run db:deploy`)
 everything replaced is shown, including by requests approved in the meantime.
 
+### Rolling back payroll
+The migration `20261229000000_payroll` only adds the tables `pay_settings`, `holidays`, `daily_rates`
+and `short_decisions`, so the build before it (and v0.9.0) runs on the new database. **Keep the
+database as it is**; do not drop the tables or undo the migration.
+1. Export the CSV of any cutoff you still need.
+2. Stop the API and copy the database file.
+3. `git checkout` the earlier commit or tag, then in `api/`: `npm ci`, `npx prisma generate`,
+   `npm run build`. Start it. Do not run `prisma migrate dev` or `migrate reset`.
+4. Roll `web/` back with it if it already has the payroll screens.
+
+While on the earlier build there is no report, and corrections use a cutoff day of 15 whatever was
+set. Hours are not affected. After updating again (with `npm run db:deploy`) all settings, holidays,
+rates and decisions are back.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -173,7 +187,7 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 ## Correction and leave requests
 - Both take the PIN in the request, checked by the same code and with the same lockout count as
   punching. A malformed request is refused before the PIN is checked. PINs are not stored or logged.
-- The current cutoff is worked out from the server's time in Manila: day 1 to 15, or 16 to month end.
+- The current cutoff is worked out from the server's time in Manila and the `cutoffDay` pay setting.
   It is only checked when a correction is filed, so the owner can still decide it later.
 - A correction's `clockIn` must be on its `date` in Manila, and its `clockOut` after that, by at most
   24 hours and not in the future. Overnight work belongs to the date it starts.
@@ -192,6 +206,49 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   record they were compared with; that is still in the database.
 - Leave may be in the past or future and has no maximum length. Approving it changes no shifts or
   time entries.
+
+## Payroll
+The rules are in `src/payRules.ts`, which uses no database. The report is worked out on every read, so
+later changes to records, shifts, holidays or settings also change past cutoffs. Where the contract
+leaves something open, this is what the code does:
+
+**Settings, holidays and rates**
+- `PUT /pay-settings` needs every field. Each save is a new row and the last one applies to every
+  cutoff, also past ones. `cutoffDay` is 1 to 27, so that February always has two cutoffs.
+- One holiday per date. A rate may start in the past. With two rates for one date, the last one saved
+  counts. `GET /staff/:id/rates` is ordered so that the one that counts comes last.
+
+**Days**
+- `from` and `to` are the first and last date of a cutoff, both included. Every date is listed.
+- An entry belongs to the date of the shift it overlaps, otherwise to the date it starts. If it runs
+  into the next day's shift it is listed on both, and each minute counts once.
+- `workedMinutes` and `nightMinutes` cover the time that counts: from the scheduled start to the
+  scheduled end, plus counted overtime. A gap during a shift is not worked and not short time.
+- Overtime is time clocked in after the end; time away is left out. Rest days have no overtime.
+- `shortMinutes` and `overtimeMinutes` are before offsets. `offsetMinutes` is the part of that day's
+  short time that was filled. Short days are filled in date order.
+- `pay` is null while pending: a day with a flag, a day that is not over yet, or no daily rate.
+  `totals.pay` adds up the known days, and `totals.pending` is true if any day is null.
+- Days that need checking have no short time or overtime and take no part in offsets, because an
+  automatic clock-out would otherwise settle the pay of other days.
+- An unreviewed punch counts for its own date and for any shift it is within 2 hours of.
+- The contract has no pay rule for these, so they are flagged `NEEDS_CHECKING` and no amount is
+  worked out: two shifts on one date, a shift overlapping the next day's, work on approved leave, and
+  work on a holiday that is also a rest day when both percents are above 0.
+- `regularHolidayOffPercent` is that share of the daily rate, not added to a full day's pay. It is for
+  regular holidays without a shift, work or leave. A missed shift on a holiday stays unpaid.
+- `nightPayPerHour` is paid by the minute. Amounts are rounded to the nearest centavo.
+
+**Short time decisions**
+- A decision is kept with the short time it was made for. If that changes, for example through a
+  correction or a new offset, it no longer counts and the day is pending again.
+- It can be replaced by a new one, and cannot deduct more than the day pays. All are kept.
+
+**Warning and CSV**
+- `unsyncedWarning` is always true while a cutoff is still running and a tablet is paired. A revoked
+  tablet counts only for the cutoff it was revoked in and earlier ones, if it still had punches.
+- The CSV has hours with two decimals, and no mark for days that are still pending: look at the
+  report first. Names that a spreadsheet could run as a formula get an apostrophe in front.
 
 ## Clock-out alerts (Telegram)
 Two hours after a shift ends, the owner gets a message if the person clocked in for it and has no

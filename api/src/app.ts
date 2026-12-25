@@ -10,6 +10,8 @@ import { requestsRouter } from './routes/requests';
 import { meRouter } from './routes/me';
 import { shiftsRouter } from './routes/shifts';
 import { timesheetRouter } from './routes/timesheet';
+import { paySettingsRouter } from './routes/paySettings';
+import { payrollRouter } from './routes/payroll';
 import { errorHandler, notFound } from './errors';
 
 export function createApp() {
@@ -29,6 +31,8 @@ export function createApp() {
   api.use(meRouter);
   api.use(shiftsRouter);
   api.use(timesheetRouter);
+  api.use(paySettingsRouter);
+  api.use(payrollRouter);
   app.use('/api', api);
 
   app.use(notFound);

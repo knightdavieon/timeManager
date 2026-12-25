@@ -22,13 +22,18 @@ export const manilaDate = (date: string) => new Date(`${date}T00:00:00+08:00`);
 /** The Manila calendar date "YYYY-MM-DD" at the given time. */
 export const toManilaDate = (t: Date) => new Date(t.getTime() + OFFSET_MS).toISOString().slice(0, 10);
 
-const CUTOFF_DAY = 15;
-
-/** Whether a Manila date is in the same cutoff as `now`: day 1 to 15, or 16 to month end. */
-export function inCurrentCutoff(date: string, now: Date): boolean {
-  const cutoff = (d: string) => `${d.slice(0, 7)}/${Number(d.slice(8)) <= CUTOFF_DAY ? 1 : 2}`;
-  return cutoff(date) === cutoff(toManilaDate(now));
+/** The cutoff a Manila date is in, both ends included: day 1 to cutoffDay, or the next day to month end. */
+export function cutoffOf(date: string, cutoffDay: number): { from: string; to: string } {
+  const month = date.slice(0, 7);
+  const day = (n: number) => `${month}-${String(n).padStart(2, '0')}`;
+  if (Number(date.slice(8)) <= cutoffDay) return { from: day(1), to: day(cutoffDay) };
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  return { from: day(cutoffDay + 1), to: day(lastDay) };
 }
+
+/** Whether a Manila date is in the same cutoff as `now`. */
+export const inCurrentCutoff = (date: string, now: Date, cutoffDay: number) =>
+  cutoffOf(date, cutoffDay).from === cutoffOf(toManilaDate(now), cutoffDay).from;
 
 /** 1 (Monday) to 7 (Sunday), by the Manila calendar. */
 export const manilaWeekday = (t: Date) => new Date(t.getTime() + OFFSET_MS).getUTCDay() || 7;

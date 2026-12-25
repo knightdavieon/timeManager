@@ -4,6 +4,7 @@ import { closeDueEntries } from './autoClose';
 import { prisma } from './db';
 import { ApiError } from './errors';
 import { inCurrentCutoff, manilaDate, nextManilaMidnight, toManilaDate } from './manila';
+import { getPaySettings } from './paySettings';
 import { checkKioskPin } from './pin';
 import { runExclusive } from './queue';
 import { calendarDate, isoDateTime, requestReason } from './validation';
@@ -33,7 +34,8 @@ export function fileCorrection(deviceId: string, body: z.infer<typeof correction
     const { staffId, pin, ...request } = body;
     await checkKioskPin(deviceId, staffId, pin);
     const now = new Date();
-    if (!inCurrentCutoff(request.date, now)) {
+    const { cutoffDay } = await getPaySettings();
+    if (!inCurrentCutoff(request.date, now, cutoffDay)) {
       throw new ApiError(400, 'OUTSIDE_CUTOFF', 'Only days in the current cutoff can be corrected');
     }
     if (request.clockOut > now) {

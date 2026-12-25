@@ -117,3 +117,27 @@ it('the replaced entries migration only adds its table, and keeps earlier correc
     db.close();
   }
 });
+
+it('the payroll migration only adds its tables', () => {
+  const NAME = '20261229000000_payroll';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    const objects = () =>
+      db
+        .prepare(
+          `SELECT name, sql FROM sqlite_master WHERE name <> 'sqlite_sequence' AND
+           tbl_name NOT IN ('pay_settings', 'holidays', 'daily_rates', 'short_decisions') ORDER BY name`,
+        )
+        .all();
+    const before = objects();
+    expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(objects()).toEqual(before);
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});

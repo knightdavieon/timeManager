@@ -27,6 +27,10 @@ model User {
   leaveRequests      LeaveRequest[]      @relation("leaveStaff")
   decidedLeave       LeaveRequest[]      @relation("leaveDecider")
 
+  rates                 DailyRate[]
+  shortDecisions        ShortDecision[] @relation("shortDecisionStaff")
+  decidedShortDecisions ShortDecision[] @relation("shortDecisionDecider")
+
   @@map("users")
 }
 
@@ -222,4 +226,64 @@ model LeaveRequest {
 
   @@index([staffId, fromDate])
   @@map("leave_requests")
+}
+
+// Pay settings. Every save adds a row and the one with the highest id counts; with no rows the
+// contract's defaults do. Money is in centavos. Never delete rows.
+model PaySettings {
+  id                          Int      @id @default(autoincrement())
+  cutoffDay                   Int
+  overtimeMinimum             Int
+  roundingStep                Int
+  nightStart                  String // Manila "HH:mm"
+  nightEnd                    String
+  overtimePay                 Int
+  nightPayPerHour             Int
+  restDayPercent              Int
+  regularHolidayWorkedPercent Int
+  regularHolidayOffPercent    Int
+  specialHolidayWorkedPercent Int
+  savedAt                     DateTime @default(now())
+
+  @@map("pay_settings")
+}
+
+model Holiday {
+  id   String @id @default(cuid())
+  date String @unique // Manila "YYYY-MM-DD"
+  name String
+  type String // "regular" | "special"
+
+  @@map("holidays")
+}
+
+// Daily rates in centavos. A day uses the latest effectiveFrom up to it, and of those with the same
+// date the highest id. Never change or delete rows.
+model DailyRate {
+  id            Int      @id @default(autoincrement())
+  staffId       String
+  staff         User     @relation(fields: [staffId], references: [id])
+  dailyRate     Int
+  effectiveFrom String // Manila "YYYY-MM-DD"
+  createdAt     DateTime @default(now())
+
+  @@index([staffId, effectiveFrom])
+  @@map("daily_rates")
+}
+
+// The owner's decisions on short time left after offset. The highest id per person and date counts,
+// and only while the time left is still shortMinutes. Never change or delete rows.
+model ShortDecision {
+  id           Int      @id @default(autoincrement())
+  staffId      String
+  staff        User     @relation("shortDecisionStaff", fields: [staffId], references: [id])
+  date         String // Manila "YYYY-MM-DD"
+  shortMinutes Int // what was left when it was decided
+  deduct       Int // centavos; 0 pays the full day
+  decidedById  String
+  decidedBy    User     @relation("shortDecisionDecider", fields: [decidedById], references: [id])
+  decidedAt    DateTime @default(now())
+
+  @@index([staffId, date])
+  @@map("short_decisions")
 }

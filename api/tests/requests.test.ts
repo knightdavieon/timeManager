@@ -135,7 +135,7 @@ describe('filing, both kinds', () => {
 
 describe('the current cutoff', () => {
   it('is day 1 to 15 or 16 to month end, in Manila', () => {
-    const check = (now: string, date: string) => inCurrentCutoff(date, at(now));
+    const check = (now: string, date: string) => inCurrentCutoff(date, at(now), 15);
     expect(check('12-15 23:59', '2026-12-01')).toBe(true);
     expect(check('12-15 23:59', '2026-12-15')).toBe(true);
     expect(check('12-15 23:59', '2026-12-16')).toBe(false);
