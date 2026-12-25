@@ -3,6 +3,7 @@ import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import { mockBulkShifts } from './mockBulk';
 import { createMockOffline, newEntry } from './mockOffline';
+import { createMockPayroll, seedPayroll } from './mockPayroll';
 import { createMockRequests } from './mockRequests';
 import type { CorrectionInput, Device, LeaveInput, PunchAction, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
 
@@ -123,7 +124,9 @@ function seedActivity(): { shifts: Shift[]; entries: TimeEntry[]; issues: PunchI
       flags: [],
     },
   ];
-  return { shifts, entries, issues };
+  // The cutoff before this one, for the payroll report. It ends before the days above.
+  const sample = seedPayroll(today);
+  return { shifts: [...sample.shifts, ...shifts], entries: [...entries, ...sample.entries], issues };
 }
 
 const TOKEN_PREFIX = 'mock-token-';
@@ -145,7 +148,6 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   const entries: TimeEntry[] = seeded.entries;
   const issues: PunchIssue[] = seeded.issues;
   const offline = createMockOffline(users, entries, issues);
-  const requests = createMockRequests(entries, options.seedActivity !== false);
   /** Online punches by their id, so repeating one returns the first result. */
   const punched = new Map<string, { staffId: string; result: PunchResult }>();
   const devices: Device[] = [
@@ -159,6 +161,15 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       pendingCount: 0,
     },
   ];
+  const payroll = createMockPayroll({
+    staff: () => users.filter((u) => u.role === 'staff'),
+    shifts: () => shifts,
+    entries,
+    issues,
+    devices,
+    leave: () => requests.leave,
+  });
+  const requests = createMockRequests(entries, options.seedActivity !== false, payroll.cutoffDay);
   let logo: Blob | null = null;
   let nextId = 1;
   const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
@@ -309,6 +320,10 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       Date.parse(e.clockIn) < Date.parse(bounds.to) &&
       (e.clockOut ? Date.parse(e.clockOut) : Date.now()) > Date.parse(bounds.from);
     const minutesOf = (e: TimeEntry) => (e.clockOut ? minutesInRange(e.clockIn, e.clockOut, bounds) : 0);
+    if (/^\/(pay-settings|holidays|payroll)(\/|$)/.test(path) || /^\/staff\/[^/]+\/rates?$/.test(path)) {
+      requireOwner(req);
+      return payroll.handle(req.method, path, query, req.body);
+    }
     const item = /^\/(staff|shifts|devices)\/([^/]+)(?:\/(pin|password))?$/.exec(path);
     if (item && req.method !== 'POST') return handleItem(req, item[1], decodeURIComponent(item[2]), item[3]);
     const decision = /^\/punch-issues\/([^/]+)\/(approve|reject)$/.exec(path);

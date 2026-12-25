@@ -1,3 +1,4 @@
+import { cutoffFor } from '../cutoff';
 import { addDays, manilaDay, manilaToUtc } from '../time';
 import { newEntry } from './mockOffline';
 import { ApiError } from './transport';
@@ -10,11 +11,8 @@ type Decision = 'approve' | 'reject';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const invalid = (message: string) => new ApiError(400, 'VALIDATION_ERROR', message);
 
-/** Day 1 to 15 or 16 to month end, as "2026-12-a" or "2026-12-b". The mock has no pay settings yet. */
-const cutoffOf = (day: string) => `${day.slice(0, 7)}-${Number(day.slice(8)) <= 15 ? 'a' : 'b'}`;
-
 /** Corrections and leave in the mock. It does not work out lateness again after a correction. */
-export function createMockRequests(entries: TimeEntry[], seed: boolean) {
+export function createMockRequests(entries: TimeEntry[], seed: boolean, cutoffDay: () => number) {
   const corrections: StoredCorrection[] = [];
   const leave: Leave[] = [];
   let nextId = 1;
@@ -106,7 +104,8 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean) {
       const { date, clockIn, clockOut, reason } = input;
       if (!DAY.test(date ?? '') || !reason?.trim()) throw invalid('Date and reason are required.');
       if (!(Date.parse(clockOut) > Date.parse(clockIn))) throw invalid('Clock out must be after clock in.');
-      if (cutoffOf(date) !== cutoffOf(manilaDay(new Date()))) {
+      const current = cutoffFor(manilaDay(new Date()), cutoffDay());
+      if (date < current.from || date > current.to) {
         throw new ApiError(400, 'OUTSIDE_CUTOFF', 'Not in the current cutoff.');
       }
       return { id: addCorrection(person, { date, clockIn, clockOut, reason }).id };

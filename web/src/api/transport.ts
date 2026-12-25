@@ -11,7 +11,7 @@ export interface ApiRequest {
   token?: string | null;
   /** X-Device-Token for kiosk endpoints. */
   deviceToken?: string | null;
-  /** Resolve with the raw response as a Blob, for images. */
+  /** Resolve with the raw response as a Blob, for images and CSV files. */
   blob?: boolean;
   /** Give up after this long, with NETWORK_ERROR. The server may still have acted on the request. */
   timeoutMs?: number;
@@ -66,7 +66,7 @@ export async function parseResponse(res: Response): Promise<unknown> {
 
 export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch = fetch): Transport {
   return async (req) => {
-    const headers: Record<string, string> = { Accept: req.blob ? 'image/*' : 'application/json' };
+    const headers: Record<string, string> = { Accept: req.blob ? 'image/*, text/csv' : 'application/json' };
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
     if (req.token) headers['Authorization'] = `Bearer ${req.token}`;
     if (req.deviceToken) headers['X-Device-Token'] = req.deviceToken;
@@ -78,7 +78,7 @@ export function createFetchTransport(baseUrl = '/api', fetchImpl: typeof fetch =
         method: req.method,
         headers,
         body: req.body === undefined ? undefined : JSON.stringify(req.body),
-        // A replaced logo keeps its address, so check for a newer one.
+        // A replaced logo or a changed report keeps its address, so check for a newer one.
         ...(req.blob ? { cache: 'no-cache' as const } : {}),
         ...(req.timeoutMs ? { signal: AbortSignal.timeout(req.timeoutMs) } : {}),
       });
