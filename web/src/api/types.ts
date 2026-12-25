@@ -225,9 +225,13 @@ export interface StaffRequest {
 }
 
 export interface Correction extends StaffRequest, CorrectionInput {
-  /** Null when nothing was recorded. */
+  /** From the earliest replaced record. Null when none was replaced. */
   originalClockIn: string | null;
   originalClockOut: string | null;
+  /** The person's records that started on `date` or overlap the requested times. */
+  dayEntries: TimeEntry[];
+  /** Old values of the records an approval replaced. */
+  replacedEntries: Pick<TimeEntry, 'clockIn' | 'clockOut'>[];
 }
 
 export interface Leave extends StaffRequest, LeaveInput {}

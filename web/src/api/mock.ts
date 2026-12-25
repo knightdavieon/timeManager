@@ -320,8 +320,11 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const request = /^\/(corrections|leave)\/([^/]+)\/(approve|reject)$/.exec(path);
     if (request && req.method === 'POST') {
       const owner = requireOwner(req);
-      const decide = request[1] === 'leave' ? requests.decideLeave : requests.decideCorrection;
-      return decide(decodeURIComponent(request[2]), request[3] as 'approve' | 'reject', owner.name);
+      const id = decodeURIComponent(request[2]);
+      const decision = request[3] as 'approve' | 'reject';
+      if (request[1] === 'leave') return requests.decideLeave(id, decision, owner.name);
+      const { replaceEntryIds } = (req.body ?? {}) as { replaceEntryIds?: string[] };
+      return requests.decideCorrection(id, decision, owner.name, replaceEntryIds);
     }
     const key = `${req.method} ${path}`;
 
@@ -443,7 +446,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         return issues;
       case 'GET /corrections':
         requireOwner(req);
-        return requests.corrections;
+        return requests.listCorrections();
       case 'GET /leave':
         requireOwner(req);
         return requests.leave;

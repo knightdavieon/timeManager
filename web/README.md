@@ -34,7 +34,8 @@ npm run dev            # http://localhost:5173
     Three sample punch issues are under `/owner/punch-issues`. Approving Sam's clock in approves the clock out too.
     Bea's has no In or Out. Bea is clocked in, so approving it as In only saves the answer; change it to Out to apply it.
   - Requests: staff file them on the kiosk (**Fix my hours**, **Ask for leave**) and the owner decides under `/owner/requests`.
-    Three sample corrections and one leave request are there. Bea's correction overlaps other hours, so approving it is refused.
+    Three sample corrections and one leave request are there. Tick the records a correction replaces, or none to add the hours.
+    Bea's correction overlaps a record, so approving it is refused unless that record is ticked.
     The mock's pay period is day 1 to 15, then 16 to month end. Requests need a connection and are never saved on the tablet.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
