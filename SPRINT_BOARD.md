@@ -2,17 +2,17 @@
 Current batch: 8 (Milestone 1, saved answers and screen changes)
 
 ## To do
+
+## In progress
+## Review
 - [ ] B14 (backend) Save In/Out answers on unanswered punches
 - [ ] F14 (frontend) Show and change saved answers
 - [ ] F15 (frontend) Bigger logo, smaller name, clock on the kiosk
 
-## In progress
-## Review
-- [ ] B12 (backend) Unanswered punches saved for review; no overlapping hours
-- [ ] B13 (backend) Missed clock-out alert by Telegram
-- [ ] F13 (frontend) Save unanswered punches; review screen for them
-
 ## Done
+- [x] B12 (backend) Unanswered punches saved for review; no overlapping hours
+- [x] B13 (backend) Missed clock-out alert by Telegram
+- [x] F13 (frontend) Save unanswered punches; review screen for them
 - [x] B11 (backend) Offline punches: sync, PIN check, punch issues, late and sync flags
 - [x] F11 (frontend) Installable offline kiosk with saved punches
 - [x] F12 (frontend) Owner screens: punch issues, late and sync marks, last sync
