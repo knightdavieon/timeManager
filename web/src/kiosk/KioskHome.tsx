@@ -3,6 +3,7 @@ import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult
 import { Brand } from '../branding/Logo';
 import { formatManilaDateTime } from '../time';
 import { isDeviceError, kioskErrorMessage } from './errors';
+import { KioskClock } from './KioskClock';
 import { kioskCache, type CacheItem } from './kioskCache';
 import { PIN_IDLE_MS, PinPad } from './PinPad';
 import { punchStore } from './punchStore';
@@ -254,6 +255,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
     <div className="kiosk">
       <header className="kiosk-brand">
         <Brand />
+        <KioskClock />
       </header>
       <SyncStatus link={link} canSave={canSave} storageRefused={storageRefused} />
       <div>

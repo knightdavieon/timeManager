@@ -154,8 +154,12 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
       if (issue.status !== 'open') throw new ApiError(409, 'ALREADY_DECIDED', 'Already decided.');
       const decided = [issue];
       if (decision === 'approve') {
-        const action = issue.action === 'unknown' ? picked : issue.action;
+        // An unanswered punch takes the action sent, or else the one saved before.
+        const answerable = issue.reason === 'NO_ACTION' || issue.action === 'unknown';
+        const action = (answerable && picked) || issue.action;
         if (action !== 'in' && action !== 'out') throw new ApiError(400, 'VALIDATION_ERROR', 'Choose in or out.');
+        // Saved first, so it stays even when the punch does not fit.
+        if (issue.reason === 'NO_ACTION') issue.action = action;
         const punch = { ...issue, action };
         // A clock in before other hours brings the held clock out that follows it.
         const out =

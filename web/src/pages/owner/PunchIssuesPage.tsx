@@ -17,6 +17,29 @@ const REASON_TEXT: Record<PunchIssueReason, string> = {
   OVERLAP: 'It would overlap other hours already recorded for this person.',
 };
 
+/** Nobody answered on the tablet, so the owner chooses, and may choose again while the punch is open. */
+const needsAnswer = (issue: PunchIssue) => issue.reason === 'NO_ACTION' || issue.action === 'unknown';
+
+function reasonText(issue: PunchIssue): string {
+  if (issue.reason === 'NO_ACTION' && issue.action !== 'unknown') {
+    return `Nobody answered In or Out on the tablet. ${ANSWER_TEXT[issue.action]} was chosen on this page.`;
+  }
+  return REASON_TEXT[issue.reason] ?? 'This punch needs a check.';
+}
+
+function savedNotApplied(issue: PunchIssue, action: PunchAction): string {
+  const next =
+    action === 'in'
+      ? 'If their clock out is also waiting here, choose Out for it if it has no answer, then approve this In again.'
+      : 'If their clock in is also waiting here, approve that first, then approve this Out if it is still waiting.';
+  return (
+    `${ANSWER_TEXT[action]} was saved for ${issue.staffName}, but it is not applied yet and does not count in their hours. ` +
+    `It does not fit the hours already recorded. What to do next: check the timesheet. ${next} ` +
+    `If ${ANSWER_TEXT[action]} is wrong, choose the other one and approve again. If the punch is not needed, reject it.`
+  );
+}
+
+const ANSWER_TEXT = { in: 'In', out: 'Out' } as const;
 const ACTION_TEXT = { in: 'Clock in', out: 'Clock out', unknown: 'In or Out not known' } as const;
 
 function IssueDetails({ issue }: { issue: PunchIssue }) {
@@ -26,10 +49,15 @@ function IssueDetails({ issue }: { issue: PunchIssue }) {
       <td>
         {ACTION_TEXT[issue.action]}
         <span className="entry-note">{formatManilaDateTime(issue.punchedAt)}</span>
+        {issue.status === 'open' && issue.reason === 'NO_ACTION' && issue.action !== 'unknown' && (
+          <span className="entry-note">
+            <span className="badge open">Saved, not applied yet</span>
+          </span>
+        )}
       </td>
       <td>{formatManilaDateTime(issue.receivedAt)}</td>
       <td>
-        {REASON_TEXT[issue.reason] ?? 'This punch needs a check.'}
+        {reasonText(issue)}
         {issue.flags.map((f) => (
           <span key={f} className="entry-note">
             <span className="badge open">{FLAG_TEXT[f] ?? f}</span>
@@ -61,18 +89,18 @@ interface DecisionProps {
 
 function Decision({ issue, open, busy, onApprove, onReject }: DecisionProps) {
   const [picked, setPicked] = useState<PunchAction | null>(null);
-  const action = issue.action === 'unknown' ? picked : issue.action;
+  const action = picked ?? (issue.action === 'unknown' ? null : issue.action);
   const when = `for ${issue.staffName} on ${formatManilaDateTime(issue.punchedAt)}`;
   const out = action === 'in' ? outAfter(issue, open) : undefined;
   return (
     <>
-      {issue.action === 'unknown' && (
+      {needsAnswer(issue) && (
         <fieldset className="weekdays" disabled={busy}>
           <legend>Which one was it?</legend>
           {(['in', 'out'] as const).map((a) => (
             <label key={a}>
-              <input type="radio" name={`action-${issue.id}`} checked={picked === a} onChange={() => setPicked(a)} />
-              {a === 'in' ? 'In' : 'Out'}
+              <input type="radio" name={`action-${issue.id}`} checked={action === a} onChange={() => setPicked(a)} />
+              {ANSWER_TEXT[a]}
             </label>
           ))}
         </fieldset>
@@ -86,7 +114,7 @@ function Decision({ issue, open, busy, onApprove, onReject }: DecisionProps) {
           question={
             `Approve the ${action && ACTION_TEXT[action].toLowerCase()} ${when}? It will be added to their hours.` +
             (out
-              ? ` Their clock out on ${formatManilaDateTime(out.punchedAt)} may be approved too. It is waiting because: ${REASON_TEXT[out.reason] ?? 'This punch needs a check.'}`
+              ? ` Their clock out on ${formatManilaDateTime(out.punchedAt)} may be approved too. It is waiting because: ${reasonText(out)}`
               : '')
           }
           confirmLabel="Yes, approve"
@@ -108,7 +136,7 @@ function Decision({ issue, open, busy, onApprove, onReject }: DecisionProps) {
 export function PunchIssuesPage() {
   const { api } = useAuth();
   const issues = useLoad(api.listPunchIssues);
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const [done, setDone] = useState<string | null>(null);
 
   const newestFirst = [...(issues.data ?? [])].sort((a, b) => Date.parse(b.punchedAt) - Date.parse(a.punchedAt));
@@ -121,10 +149,17 @@ export function PunchIssuesPage() {
     setDone(null);
     void run(async () => {
       try {
-        if (approveAs) await api.approvePunchIssue(issue.id, issue.action === 'unknown' ? approveAs : undefined);
+        if (approveAs) await api.approvePunchIssue(issue.id, needsAnswer(issue) ? approveAs : undefined);
         else await api.rejectPunchIssue(issue.id);
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'ALREADY_DECIDED') void issues.reload();
+        const code = err instanceof ApiError ? err.code : null;
+        if (code === 'ALREADY_DECIDED') void issues.reload();
+        if (code === 'PUNCH_CONFLICT' && approveAs && issue.reason === 'NO_ACTION') {
+          // The server kept the answer, so show it from the list.
+          await issues.reload();
+          setError(savedNotApplied(issue, approveAs));
+          return;
+        }
         throw err;
       }
       const action = approveAs ?? issue.action;
@@ -159,7 +194,8 @@ export function PunchIssuesPage() {
         These punches were saved on a tablet without a connection and could not be added to the timesheet. They do not
         count in hours unless you approve them.
       </p>
-      <ErrorText>{error ?? issues.error}</ErrorText>
+      <ErrorText>{error}</ErrorText>
+      <ErrorText>{issues.error}</ErrorText>
       {done && <p role="status">{done}</p>}
       {issues.loading && !issues.data && <p className="muted">Loading punch issues…</p>}
       {issues.data && (
@@ -176,6 +212,8 @@ export function PunchIssuesPage() {
                     <IssueDetails issue={issue} />
                     <td>
                       <Decision
+                        // A newly saved answer replaces what was picked here.
+                        key={issue.action}
                         issue={issue}
                         open={open}
                         busy={busy}
