@@ -324,3 +324,18 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
 - An id not in dayEntries: VALIDATION_ERROR (400).
 - Overlap with a record that was not chosen: PUNCH_CONFLICT (409), and
   nothing changes.
+
+## Rest day pay (a day with no shift)
+
+- Worked 480 minutes or more: the daily rate.
+- Worked 240 to 479 minutes: half the daily rate.
+- Worked 1 to 239 minutes: the day is flagged "REST_DAY_UNDECIDED" and
+  pay is null until an owner decides.
+- Worked minutes are the day's total, not rounded.
+- restDayPercent and holiday percents apply to the full or half amount.
+  Night pay is added as before. There is no overtime on a rest day.
+- POST /payroll/rest-day-decisions { staffId, date, pay } (owner) -> 204
+  pay is centavos, from 0 up to the full daily rate plus those percents.
+  A later decision replaces it. It stops counting if the worked minutes
+  change. Errors: VALIDATION_ERROR (400), NOT_FOUND (404).
+- Days with a shift are unchanged.
