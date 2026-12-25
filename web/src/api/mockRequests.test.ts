@@ -28,24 +28,40 @@ describe('mock requests', () => {
   it('applies an approved correction, keeps the original, and refuses a second decision', async () => {
     const api = setup();
     const first = (await api.listCorrections())[0];
-    await api.decideCorrection(first.id, 'approve');
+    const [old] = first.dayEntries;
+    await api.approveCorrection(first.id, [old.id]);
     const [row] = await api.timesheet({ staffId: first.staffId });
+    expect(row.entries.map((e) => e.id)).not.toContain(old.id);
     expect(row.entries.find((e) => e.clockIn === first.clockIn)).toMatchObject({
       clockOut: first.clockOut,
       autoClosed: false,
     });
     expect((await api.listCorrections())[0]).toMatchObject({
       status: 'approved',
-      originalClockOut: first.originalClockOut,
+      originalClockIn: old.clockIn,
+      originalClockOut: old.clockOut,
+      replacedEntries: [{ clockIn: old.clockIn, clockOut: old.clockOut }],
     });
-    await expect(api.decideCorrection(first.id, 'reject')).rejects.toMatchObject({ code: 'ALREADY_DECIDED' });
+    await expect(api.rejectCorrection(first.id)).rejects.toMatchObject({ code: 'ALREADY_DECIDED' });
   });
 
   it('changes nothing on a conflict', async () => {
     const api = setup();
     const bea = (await api.listCorrections()).find((c) => c.staffName === 'Bea Barista')!;
-    const before = await api.timesheet();
-    await expect(api.decideCorrection(bea.id, 'approve')).rejects.toMatchObject({ status: 409, code: 'PUNCH_CONFLICT' });
+    const before = structuredClone(await api.timesheet());
+    await expect(api.approveCorrection(bea.id, [])).rejects.toMatchObject({ status: 409, code: 'PUNCH_CONFLICT' });
+    await expect(api.approveCorrection(bea.id, ['e-sam-1'])).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(await api.timesheet()).toEqual(before);
+  });
+
+  it('adds a new record when nothing is replaced', async () => {
+    const api = setup();
+    const added = (await api.listCorrections())[1];
+    expect(added.dayEntries).toEqual([]);
+    const [before] = structuredClone(await api.timesheet({ staffId: added.staffId }));
+    await api.approveCorrection(added.id, []);
+    const [after] = await api.timesheet({ staffId: added.staffId });
+    expect(after.entries).toHaveLength(before.entries.length + 1);
+    expect((await api.listCorrections())[1]).toMatchObject({ originalClockIn: null, replacedEntries: [] });
   });
 });

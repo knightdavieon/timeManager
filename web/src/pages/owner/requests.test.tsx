@@ -28,6 +28,8 @@ const correction = (over: object) => ({
   clockOut: '2026-12-18T18:00:00.000Z',
   originalClockIn: null,
   originalClockOut: null,
+  dayEntries: [],
+  replacedEntries: [],
   reason: 'Why',
   status: 'open',
   createdAt: '2026-12-18T20:00:00.000Z',
@@ -37,18 +39,17 @@ const correction = (over: object) => ({
 });
 
 describe('owner corrections', () => {
-  it('shows original and requested times in Manila time', async () => {
+  const early = { id: 'e1', clockIn: '2026-12-18T00:00:00.000Z', clockOut: '2026-12-18T04:00:00.000Z', autoClosed: false };
+  const late = { id: 'e2', clockIn: '2026-12-18T14:10:00.000Z', clockOut: null, autoClosed: false };
+  const before = { id: 'e3', clockIn: '2026-12-17T14:00:00.000Z', clockOut: '2026-12-17T15:00:00.000Z', autoClosed: true };
+
+  it('shows the records and requested times in Manila time, with nothing ticked', async () => {
     open((req) =>
       req.path === '/corrections'
         ? [
-            correction({ originalClockIn: '2026-12-18T14:10:00.000Z' }),
+            correction({ dayEntries: [late] }),
             correction({ id: 'c2', staffName: 'Ben' }),
-            correction({
-              id: 'c3',
-              staffName: 'Cy',
-              originalClockIn: '2026-12-17T14:00:00.000Z',
-              originalClockOut: '2026-12-17T15:00:00.000Z',
-            }),
+            correction({ id: 'c3', staffName: 'Cy', dayEntries: [before] }),
           ]
         : undefined,
     );
@@ -57,30 +58,84 @@ describe('owner corrections', () => {
     expect(ann).toHaveTextContent(/Dec 18.*10:10.*, no clock out.*10:00.* – 2:00.*Dec 19/);
     expect(ann).toHaveTextContent(/Sent Dec 19, 2026/);
     expect(list.getByRole('row', { name: /Ben/ })).toHaveTextContent('Nothing recorded');
-    expect(list.getByRole('row', { name: /Cy/ })).toHaveTextContent(/Dec 17, 10:00.* – 11:00/);
+    expect(list.getByRole('row', { name: /Cy/ })).toHaveTextContent(/Dec 17, 10:00.* – 11:00.*Clocked out automatically/);
+    for (const box of list.getAllByRole('checkbox')) expect(box).not.toBeChecked();
   });
 
-  it('approves one and changes the timesheet entry', async () => {
+  it('says what will be removed and added, and sends only the ticked records', async () => {
+    const user = userEvent.setup();
+    const { calls } = open((req) => {
+      if (req.path === '/corrections') return [correction({ dayEntries: [early, late] })];
+      return req.method === 'POST' ? {} : undefined;
+    });
+    const list = await section('Corrections');
+    await user.click(list.getByRole('button', { name: 'Approve' }));
+    const confirm = list.getByRole('group', { name: 'Approve' });
+    expect(confirm).toHaveTextContent(/Nothing will be removed\. This will be added as a new record: 10:00/);
+
+    const box = list.getByRole('checkbox', { name: /10:10/ });
+    await user.click(box);
+    expect(confirm).toHaveTextContent(/will be removed: 10:10.*no clock out\. This will be added in its place: 10:00/);
+    expect(confirm).not.toHaveTextContent('8:00');
+    await user.click(list.getByRole('checkbox', { name: /8:00/ }));
+    expect(confirm).toHaveTextContent(/removed: 8:00.*; and 10:10/);
+    await user.click(box);
+
+    await user.click(within(confirm).getByRole('button', { name: 'Yes, approve' }));
+    await list.findByRole('status');
+    expect(calls('POST', '/corrections').map((r) => r.body)).toEqual([{ replaceEntryIds: ['e1'] }]);
+  });
+
+  it('shows every replaced record on decided requests', async () => {
+    open((req) =>
+      req.path === '/corrections'
+        ? [
+            correction({ status: 'approved', dayEntries: [late], replacedEntries: [before, early] }),
+            correction({ id: 'c2', staffName: 'Ben', status: 'rejected', dayEntries: [late] }),
+          ]
+        : undefined,
+    );
+    const list = await section('Corrections');
+    expect(list.getByRole('row', { name: /Ann/ })).toHaveTextContent(/Dec 17, 10:00.* – 11:00.*8:00.* – 12:00/);
+    expect(list.getByRole('row', { name: /Ben/ })).toHaveTextContent('Nothing replaced');
+    expect(list.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('approves one and shows what it replaced', async () => {
     const { calls } = open();
     const list = await section('Corrections');
-    await decide(list.getByRole('row', { name: /I forgot to clock out/ }), 'Approve');
+    const row = list.getByRole('row', { name: /I forgot to clock out/ });
+    await userEvent.click(within(row).getByRole('checkbox', { name: /7:58/ }));
+    await decide(row, 'Approve');
     expect(await list.findByRole('status')).toHaveTextContent('The correction for Sam Staff was approved.');
     await waitFor(() => expect(list.getByText('Already decided (1)')).toBeInTheDocument());
-    expect(list.getByRole('row', { name: /I forgot to clock out/ })).toHaveTextContent('Approved by Olivia Owner');
+    const decided = list.getByRole('row', { name: /I forgot to clock out/ });
+    expect(decided).toHaveTextContent('Approved by Olivia Owner');
+    expect(decided).toHaveTextContent(/7:58.* – 12:00/);
     expect(calls('POST', '/corrections')).toHaveLength(1);
   });
 
-  it('explains a conflict plainly and keeps the request open', async () => {
-    open();
+  it('explains a conflict plainly, and approves once the record is ticked', async () => {
+    const { calls } = open();
     const list = await section('Corrections');
-    await decide(list.getByRole('row', { name: /Bea Barista/ }), 'Approve');
+    const bea = () => list.getByRole('row', { name: /Bea Barista/ });
+    await decide(bea(), 'Approve');
     expect(await list.findByRole('alert')).toHaveTextContent(
-      /overlap other hours already recorded.*Nothing was changed.*still waiting/,
+      /overlap a record you did not tick.*Nothing was changed.*still waiting/,
     );
-    const bea = list.getByRole('row', { name: /Bea Barista/ });
-    await decide(bea, 'Reject');
-    expect(await list.findByText('Rejected by Olivia Owner', { exact: false })).toBeInTheDocument();
+    await waitFor(() => expect(calls('GET', '/corrections')).toHaveLength(2));
+    await userEvent.click(within(bea()).getByRole('checkbox', { name: /3:57/ }));
+    await decide(bea(), 'Approve');
+    expect(await list.findByText('Approved by Olivia Owner', { exact: false })).toBeInTheDocument();
     expect(list.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('can reject a correction', async () => {
+    const { calls } = open();
+    const list = await section('Corrections');
+    await decide(list.getByRole('row', { name: /Bea Barista/ }), 'Reject');
+    expect(await list.findByText('Rejected by Olivia Owner', { exact: false })).toBeInTheDocument();
+    expect(calls('POST', '/corrections')[0].path).toMatch(/\/reject$/);
   });
 
   it('reloads the list when someone else already decided', async () => {

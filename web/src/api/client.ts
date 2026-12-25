@@ -101,8 +101,10 @@ export function createApi(
 
     // Requests from staff (owner)
     listCorrections: () => user<Correction[]>('GET', '/corrections'),
-    decideCorrection: (id: string, decision: 'approve' | 'reject') =>
-      user<void>('POST', `/corrections/${encodeURIComponent(id)}/${decision}`),
+    /** `replaceEntryIds` come from the request's dayEntries. An empty list adds the hours as a new record. */
+    approveCorrection: (id: string, replaceEntryIds: string[]) =>
+      user<void>('POST', `/corrections/${encodeURIComponent(id)}/approve`, { replaceEntryIds }),
+    rejectCorrection: (id: string) => user<void>('POST', `/corrections/${encodeURIComponent(id)}/reject`),
     listLeave: () => user<Leave[]>('GET', '/leave'),
     decideLeave: (id: string, decision: 'approve' | 'reject') =>
       user<void>('POST', `/leave/${encodeURIComponent(id)}/${decision}`),
