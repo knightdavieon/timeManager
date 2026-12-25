@@ -100,13 +100,24 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   /** The device was refused while a punch was being made. Dealt with once that punch is safe. */
   const refused = useRef<unknown>(null);
 
+  /** Only the first refusal counts. Others can still arrive before the pairing screen replaces this one. */
+  const rejected = useRef(false);
+  const rejectDevice = useCallback(
+    (err: unknown, note?: string) => {
+      if (rejected.current || !mounted.current) return;
+      rejected.current = true;
+      onDeviceRejected(err, note);
+    },
+    [onDeviceRejected],
+  );
+
   const onDeviceError = useCallback(
     (err: unknown) => {
       if (!isDeviceError(err) || !mounted.current) return;
       if (inFlight.current) refused.current = err;
-      else onDeviceRejected(err);
+      else rejectDevice(err);
     },
-    [onDeviceRejected],
+    [rejectDevice],
   );
 
   const staff = useKioskList(api.kioskStaff, kioskCache.staff, onDeviceError);
@@ -183,7 +194,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
   function release(note?: string) {
     inFlight.current = false;
     setBusy(false);
-    if (refused.current && mounted.current) onDeviceRejected(refused.current, note);
+    if (refused.current) rejectDevice(refused.current, note);
   }
 
   /** Shows a punch as saved, or says plainly that it was not. Returns the same for the pairing screen. */
