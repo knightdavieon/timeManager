@@ -124,7 +124,7 @@ model PinKey {
 model KioskPunch {
   id          String    @id // the tablet's UUID, lower case
   staffId     String // as sent; not a relation, because a held punch may name an unknown id
-  action      String // "in" | "out" | "unknown" (not answered; approving stores the owner's answer)
+  action      String // "in" | "out" | "unknown" (not answered; an approve call stores the owner's answer)
   punchedAt   DateTime
   receivedAt  DateTime
   deviceId    String

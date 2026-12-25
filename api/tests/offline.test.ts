@@ -560,7 +560,7 @@ describe('unanswered punches', () => {
       expectError(await decide(i.id, 'approve', body), 400, 'VALIDATION_ERROR');
     }
     expectError(await decide(o.id, 'approve', { action: 'out' }), 409, 'PUNCH_CONFLICT');
-    expect((await issues()).map((x) => [x.action, x.status])).toEqual(Array(2).fill(['unknown', 'open']));
+    expect((await issues()).map((x) => [x.action, x.status])).toEqual([['unknown', 'open'], ['out', 'open']]);
     expect((await decide(i.id, 'approve', { action: 'in' })).status).toBe(204);
     expect((await decide(o.id, 'approve', { action: 'out' })).status).toBe(204);
     expect((await issues()).map((x) => [x.action, x.reason])).toEqual([['in', 'NO_ACTION'], ['out', 'NO_ACTION']]);
@@ -574,6 +574,82 @@ describe('unanswered punches', () => {
     expect((await decide(i.id, 'approve', { action: 'nonsense' })).status).toBe(204);
     expect(await entries()).toMatchObject([{ clockIn: at('12-10 09:00'), clockOut: null }]);
     expect((await decide(u.id, 'reject')).status).toBe(204);
+  });
+});
+
+describe('saved answers', () => {
+  const answers = async () => (await issues()).map((x) => [x.action, x.reason, x.status]);
+  let i: { id: string };
+  let o: { id: string };
+  let before: Awaited<ReturnType<typeof entries>>;
+
+  /** Two unanswered punches before an existing entry. */
+  beforeEach(async () => {
+    [i, o] = [await saved('unknown', '12-10 09:00'), await saved('unknown', '12-10 12:00')];
+    await sync(await saved('in', '12-10 13:00'), await saved('out', '12-10 17:00'));
+    await sync(i, o);
+    before = await entries();
+    expect(before).toHaveLength(1);
+  });
+  async function expectConflict(id: string, body?: object) {
+    expectError(await decide(id, 'approve', body), 409, 'PUNCH_CONFLICT');
+    expect(await entries()).toEqual(before);
+  }
+  async function expectOnePair() {
+    expect(await answers()).toEqual([['in', 'NO_ACTION', 'approved'], ['out', 'NO_ACTION', 'approved']]);
+    const all = await entries();
+    expect(all).toHaveLength(2);
+    expect(all[0]).toMatchObject({ clockIn: at('12-10 09:00'), clockOut: at('12-10 12:00'), autoClosed: false });
+    expect(all[1]).toEqual(before[0]);
+    expect((await timesheet()).totalMinutes).toBe(3 * 60 + 4 * 60);
+  }
+
+  it('the out answered first: the in then applies both', async () => {
+    await expectConflict(o.id, { action: 'out' });
+    expect(await answers()).toEqual([['unknown', 'NO_ACTION', 'open'], ['out', 'NO_ACTION', 'open']]);
+    expect((await issues())[1]).toMatchObject({ decidedBy: null, decidedAt: null });
+    expect((await decide(i.id, 'approve', { action: 'in' })).status).toBe(204);
+    await expectOnePair();
+  });
+
+  it('the in answered first: both are saved, and approving the in with no action applies both', async () => {
+    await expectConflict(i.id, { action: 'in' });
+    await expectConflict(o.id, { action: 'out' });
+    expect(await answers()).toEqual([['in', 'NO_ACTION', 'open'], ['out', 'NO_ACTION', 'open']]);
+    expect((await decide(i.id, 'approve')).status).toBe(204);
+    await expectOnePair();
+  });
+
+  it('can be changed while open, and the new answer is the one that counts', async () => {
+    await expectConflict(i.id, { action: 'out' });
+    await expectConflict(o.id, { action: 'in' });
+    expect(await answers()).toEqual([['out', 'NO_ACTION', 'open'], ['in', 'NO_ACTION', 'open']]);
+    await expectConflict(i.id, { action: 'in' }); // 12:00 is no longer an out
+    await expectConflict(o.id, { action: 'out' });
+    expect((await decide(i.id, 'approve', {})).status).toBe(204);
+    await expectOnePair();
+    expectError(await decide(o.id, 'approve', { action: 'in' }), 409, 'ALREADY_DECIDED');
+    expect((await issues())[1].action).toBe('out');
+  });
+
+  it('no action keeps the saved one, an invalid one changes nothing, and it can still be rejected', async () => {
+    await expectConflict(o.id, { action: 'out' });
+    await expectConflict(o.id);
+    await expectConflict(o.id, { action: null });
+    expectError(await decide(o.id, 'approve', { action: 'nonsense' }), 400, 'VALIDATION_ERROR');
+    expect((await issues())[1]).toMatchObject({ action: 'out', status: 'open' });
+    expect((await decide(o.id, 'reject')).status).toBe(204);
+    await expectConflict(i.id, { action: 'in' }); // a rejected out does not count
+    expect(await answers()).toEqual([['in', 'NO_ACTION', 'open'], ['out', 'NO_ACTION', 'rejected']]);
+  });
+
+  it('only NO_ACTION punches save an answer', async () => {
+    const wrongPin = await saved('unknown', '12-10 10:00', { pin: '9999' });
+    const held = await saved('out', '12-10 18:00');
+    await sync(wrongPin, held);
+    await expectConflict(wrongPin.id, { action: 'out' });
+    await expectConflict(held.id, { action: 'in' });
+    expect((await issues()).filter((x) => x.reason !== 'NO_ACTION').map((x) => x.action)).toEqual(['unknown', 'out']);
   });
 });
 
