@@ -1,22 +1,20 @@
+import { cutoffFor } from '../cutoff';
 import { addDays, manilaDay, manilaToUtc } from '../time';
 import { newEntry } from './mockOffline';
 import { ApiError } from './transport';
 import type { Correction, CorrectionInput, Leave, LeaveInput, StaffRequest, TimeEntry } from './types';
 
+/** dayEntries is worked out when listing. */
+type StoredCorrection = Omit<Correction, 'dayEntries'>;
 type Decision = 'approve' | 'reject';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const invalid = (message: string) => new ApiError(400, 'VALIDATION_ERROR', message);
 
-/** Day 1 to 15 or 16 to month end, as "2026-12-a" or "2026-12-b". The mock has no pay settings yet. */
-const cutoffOf = (day: string) => `${day.slice(0, 7)}-${Number(day.slice(8)) <= 15 ? 'a' : 'b'}`;
-
 /** Corrections and leave in the mock. It does not work out lateness again after a correction. */
-export function createMockRequests(entries: TimeEntry[], seed: boolean) {
-  const corrections: Correction[] = [];
+export function createMockRequests(entries: TimeEntry[], seed: boolean, cutoffDay: () => number) {
+  const corrections: StoredCorrection[] = [];
   const leave: Leave[] = [];
-  /** The entry each correction changes, if there was one. */
-  const targets = new Map<string, TimeEntry>();
   let nextId = 1;
 
   const base = (person: { id: string; name: string }, reason: string): StaffRequest => ({
@@ -30,22 +28,17 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean) {
     decidedAt: null,
   });
 
-  function addCorrection(person: { id: string; name: string }, input: CorrectionInput): Correction {
+  function addCorrection(person: { id: string; name: string }, input: CorrectionInput): StoredCorrection {
     const { date, clockIn, clockOut, reason } = input;
-    // With several entries that day, the one starting nearest to the requested time.
-    const distance = (e: TimeEntry) => Math.abs(Date.parse(e.clockIn) - Date.parse(clockIn));
-    const target = entries
-      .filter((e) => e.userId === person.id && manilaDay(e.clockIn) === date)
-      .sort((a, b) => distance(a) - distance(b))[0];
-    const correction: Correction = {
+    const correction: StoredCorrection = {
       ...base(person, reason),
       date,
       clockIn,
       clockOut,
-      originalClockIn: target?.clockIn ?? null,
-      originalClockOut: target?.clockOut ?? null,
+      originalClockIn: null,
+      originalClockOut: null,
+      replacedEntries: [],
     };
-    if (target) targets.set(correction.id, target);
     corrections.push(correction);
     return correction;
   }
@@ -59,10 +52,9 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean) {
       addCorrection(person, { date, clockIn: manilaToUtc(date, start), clockOut: manilaToUtc(date, end), reason });
     ask(sam, ago(2), '07:58', '16:00', 'I forgot to clock out.');
     ask(sam, ago(4), '08:00', '16:00', 'The tablet was off when I came in.');
-    // Extra hours beside the ones Bea has from 3:57 PM that day. They overlap by a minute, so this is a conflict.
+    // Extra hours beside the ones Bea has from 3:57 PM that day. They overlap by a minute, so
+    // approving without replacing those is a conflict.
     ask(bea, ago(2), '15:00', '15:58', 'I came in early to help.');
-    targets.delete(corrections[2].id);
-    Object.assign(corrections[2], { originalClockIn: null, originalClockOut: null });
     leave.push({ ...base(bea, 'Family event.'), fromDate: addDays(today, 7), toDate: addDays(today, 8) });
   }
 
@@ -79,29 +71,41 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean) {
     request.decidedAt = new Date().toISOString();
   }
 
-  function apply(c: Correction): void {
-    const target = targets.get(c.id);
-    const overlaps = entries.some(
-      (e) =>
-        e !== target &&
-        e.userId === c.staffId &&
-        Date.parse(e.clockIn) < Date.parse(c.clockOut) &&
-        (e.clockOut ? Date.parse(e.clockOut) : Infinity) > Date.parse(c.clockIn),
-    );
-    if (overlaps) throw new ApiError(409, 'PUNCH_CONFLICT', 'These hours overlap other hours.');
-    if (target) Object.assign(target, { clockIn: c.clockIn, clockOut: c.clockOut, autoClosed: false, lateMinutes: null });
-    else entries.push(newEntry(`e-${c.id}`, c.staffId, c.clockIn, c.clockOut));
+  const overlaps = (e: TimeEntry, c: StoredCorrection) =>
+    Date.parse(e.clockIn) < Date.parse(c.clockOut) &&
+    (e.clockOut ? Date.parse(e.clockOut) : Infinity) > Date.parse(c.clockIn);
+
+  const dayEntries = (c: StoredCorrection) =>
+    entries
+      .filter((e) => e.userId === c.staffId && (manilaDay(e.clockIn) === c.date || overlaps(e, c)))
+      .sort((a, b) => Date.parse(a.clockIn) - Date.parse(b.clockIn));
+
+  function apply(c: StoredCorrection, replaceEntryIds: string[] | undefined): void {
+    const offered = dayEntries(c);
+    if (!Array.isArray(replaceEntryIds) || replaceEntryIds.some((id) => !offered.some((e) => e.id === id))) {
+      throw invalid('Choose records from that day.');
+    }
+    const replaced = offered.filter((e) => replaceEntryIds.includes(e.id));
+    if (offered.some((e) => !replaced.includes(e) && overlaps(e, c))) {
+      throw new ApiError(409, 'PUNCH_CONFLICT', 'These hours overlap other hours.');
+    }
+    for (const e of replaced) entries.splice(entries.indexOf(e), 1);
+    entries.push(newEntry(`e-${c.id}`, c.staffId, c.clockIn, c.clockOut));
+    c.replacedEntries = replaced.map(({ clockIn, clockOut }) => ({ clockIn, clockOut }));
+    c.originalClockIn = replaced[0]?.clockIn ?? null;
+    c.originalClockOut = replaced[0]?.clockOut ?? null;
   }
 
   return {
-    corrections,
+    listCorrections: (): Correction[] => corrections.map((c) => ({ ...c, dayEntries: dayEntries(c) })),
     leave,
 
     fileCorrection(person: { id: string; name: string }, input: CorrectionInput): { id: string } {
       const { date, clockIn, clockOut, reason } = input;
       if (!DAY.test(date ?? '') || !reason?.trim()) throw invalid('Date and reason are required.');
       if (!(Date.parse(clockOut) > Date.parse(clockIn))) throw invalid('Clock out must be after clock in.');
-      if (cutoffOf(date) !== cutoffOf(manilaDay(new Date()))) {
+      const current = cutoffFor(manilaDay(new Date()), cutoffDay());
+      if (date < current.from || date > current.to) {
         throw new ApiError(400, 'OUTSIDE_CUTOFF', 'Not in the current cutoff.');
       }
       return { id: addCorrection(person, { date, clockIn, clockOut, reason }).id };
@@ -115,9 +119,9 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean) {
       return { id: request.id };
     },
 
-    decideCorrection(id: string, decision: Decision, ownerName: string): void {
+    decideCorrection(id: string, decision: Decision, ownerName: string, replaceEntryIds?: string[]): void {
       const correction = findOpen(corrections, id);
-      if (decision === 'approve') apply(correction);
+      if (decision === 'approve') apply(correction, replaceEntryIds);
       close(correction, decision, ownerName);
     },
 

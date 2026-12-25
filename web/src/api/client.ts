@@ -8,7 +8,10 @@ import type {
   CopyWeekInput,
   Correction,
   CorrectionInput,
+  DailyRate,
   Device,
+  Holiday,
+  HolidayInput,
   KioskConfig,
   KioskStaff,
   Leave,
@@ -16,11 +19,14 @@ import type {
   LoginResponse,
   LogoType,
   PairingCode,
+  Payroll,
+  PaySettings,
   PinKey,
   PunchAction,
   PunchIssue,
   PunchResult,
   Shift,
+  ShortDecisionInput,
   SyncInput,
   TimeEntry,
   TimesheetRow,
@@ -101,8 +107,10 @@ export function createApi(
 
     // Requests from staff (owner)
     listCorrections: () => user<Correction[]>('GET', '/corrections'),
-    decideCorrection: (id: string, decision: 'approve' | 'reject') =>
-      user<void>('POST', `/corrections/${encodeURIComponent(id)}/${decision}`),
+    /** `replaceEntryIds` come from the request's dayEntries. An empty list adds the hours as a new record. */
+    approveCorrection: (id: string, replaceEntryIds: string[]) =>
+      user<void>('POST', `/corrections/${encodeURIComponent(id)}/approve`, { replaceEntryIds }),
+    rejectCorrection: (id: string) => user<void>('POST', `/corrections/${encodeURIComponent(id)}/reject`),
     listLeave: () => user<Leave[]>('GET', '/leave'),
     decideLeave: (id: string, decision: 'approve' | 'reject') =>
       user<void>('POST', `/leave/${encodeURIComponent(id)}/${decision}`),
@@ -143,6 +151,26 @@ export function createApi(
     // Timesheet (owner)
     timesheet: (q: RangeQuery & { staffId?: string } = {}) =>
       user<TimesheetRow[]>('GET', `/timesheet${qs({ ...q })}`),
+
+    // Pay (owner). Dates are Manila dates "YYYY-MM-DD", money is in centavos.
+    getPaySettings: () => user<PaySettings>('GET', '/pay-settings'),
+    savePaySettings: (body: PaySettings) => user<PaySettings>('PUT', '/pay-settings', body),
+    listHolidays: (year: string) => user<Holiday[]>('GET', `/holidays${qs({ year })}`),
+    addHoliday: (body: HolidayInput) => user<Holiday>('POST', '/holidays', body),
+    deleteHoliday: (id: string) => user<void>('DELETE', `/holidays/${encodeURIComponent(id)}`),
+    listRates: (staffId: string) => user<DailyRate[]>('GET', `/staff/${encodeURIComponent(staffId)}/rates`),
+    setRate: (staffId: string, body: DailyRate) =>
+      user<DailyRate>('PUT', `/staff/${encodeURIComponent(staffId)}/rate`, body),
+    /** `from` and `to` are the first and last day of one cutoff. */
+    payroll: (from: string, to: string) => user<Payroll>('GET', `/payroll${qs({ from, to })}`),
+    decideShortTime: (body: ShortDecisionInput) => user<void>('POST', '/payroll/short-decisions', body),
+    exportPayroll: (from: string, to: string) =>
+      transport({
+        method: 'GET',
+        path: `/payroll/export${qs({ from, to })}`,
+        token: getToken(),
+        blob: true,
+      }) as Promise<Blob>,
 
     // Logo. Reading it needs no login; `data` is base64.
     getLogo: () => transport({ method: 'GET', path: '/branding/logo', blob: true }) as Promise<Blob>,

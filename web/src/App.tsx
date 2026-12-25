@@ -8,6 +8,8 @@ import { LoginPage } from './pages/LoginPage';
 import { Layout, type NavItem } from './pages/Layout';
 import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
+import { PayrollPage } from './pages/owner/PayrollPage';
+import { PaySettingsPage } from './pages/owner/PaySettingsPage';
 import { PunchIssuesPage } from './pages/owner/PunchIssuesPage';
 import { RequestsPage } from './pages/owner/RequestsPage';
 import { SettingsPage } from './pages/owner/SettingsPage';
@@ -24,6 +26,8 @@ const OWNER_NAV: NavItem[] = [
   { to: '/owner/timesheet', label: 'Timesheet' },
   { to: '/owner/punch-issues', label: 'Punch issues' },
   { to: '/owner/requests', label: 'Requests' },
+  { to: '/owner/payroll', label: 'Payroll' },
+  { to: '/owner/pay-settings', label: 'Pay settings' },
   { to: '/owner/staff', label: 'Staff' },
   { to: '/owner/devices', label: 'Devices' },
   { to: '/owner/settings', label: 'Settings' },
@@ -58,6 +62,8 @@ export function AppRoutes() {
         <Route path="timesheet" element={<TimesheetPage />} />
         <Route path="punch-issues" element={<PunchIssuesPage />} />
         <Route path="requests" element={<RequestsPage />} />
+        <Route path="payroll" element={<PayrollPage />} />
+        <Route path="pay-settings" element={<PaySettingsPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="settings" element={<SettingsPage />} />

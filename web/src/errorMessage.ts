@@ -13,6 +13,7 @@ const MESSAGES: Record<string, string> = {
   PUNCH_CONFLICT:
     'This punch does not fit the hours already recorded. It may overlap other hours, or its matching clock in or clock out may be missing. Nothing was changed and it is still waiting. Check the timesheet, then reject it if it is not needed.',
   ALREADY_DECIDED: 'This punch was already approved or rejected. The list now shows the latest.',
+  OUTSIDE_CUTOFF: 'These dates are not one cutoff. The cutoff day may have changed. Reload the page and try again.',
   EMAIL_TAKEN: 'Another account already uses this email.',
 };
 

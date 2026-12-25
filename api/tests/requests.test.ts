@@ -58,7 +58,12 @@ const entry = (start: string, end: string | null, over: object = {}) =>
   prisma.timeEntry.create({ data: { userId: ana.id, clockIn: at(start), clockOut: end && at(end), ...over } });
 const entries = () => prisma.timeEntry.findMany({ where: { userId: ana.id }, orderBy: { clockIn: 'asc' } });
 const list = async (path = '/corrections') => (await asOwner('get', path)).body as any[];
-const approve = (id: string, path = 'corrections') => asOwner('post', `/${path}/${id}/approve`);
+const approve = (id: string, path = 'corrections', replaceEntryIds: string[] = []) =>
+  asOwner('post', `/${path}/${id}/approve`).send({ replaceEntryIds });
+const replace = (id: string, ...chosen: { id: string }[]) => approve(id, 'corrections', chosen.map((e) => e.id));
+const times = (e: { clockIn: Date; clockOut: Date | null }) => ({
+  clockIn: e.clockIn.toISOString(), clockOut: e.clockOut?.toISOString() ?? null,
+});
 const reject = (id: string, path = 'corrections') => asOwner('post', `/${path}/${id}/reject`);
 function expectError(res: { status: number; body: any }, status: number, code: string) {
   expect([res.status, res.body.error?.code]).toEqual([status, code]);
@@ -130,7 +135,7 @@ describe('filing, both kinds', () => {
 
 describe('the current cutoff', () => {
   it('is day 1 to 15 or 16 to month end, in Manila', () => {
-    const check = (now: string, date: string) => inCurrentCutoff(date, at(now));
+    const check = (now: string, date: string) => inCurrentCutoff(date, at(now), 15);
     expect(check('12-15 23:59', '2026-12-01')).toBe(true);
     expect(check('12-15 23:59', '2026-12-15')).toBe(true);
     expect(check('12-15 23:59', '2026-12-16')).toBe(false);
@@ -169,35 +174,140 @@ describe('corrections', () => {
     expect(await prisma.correctionRequest.count()).toBe(0);
   });
 
-  it('changes nothing until approved, then changes the entry and keeps the original values', async () => {
-    const received = at('12-09 12:00');
-    const e = await entry('12-09 09:00', '12-10 00:00', { autoClosed: true, flags: 'SYNC_GAP', clockInReceivedAt: received });
+  it('changes nothing until approved, then replaces the entry and keeps all its old values', async () => {
+    const e = await entry('12-09 09:00', '12-10 00:00', {
+      autoClosed: true, flags: 'SYNC_GAP', clockInReceivedAt: at('12-09 12:00'), autoCloseDueAt: at('12-10 00:00'),
+      deviceId: (await prisma.device.findFirstOrThrow()).id,
+    });
     const id = await filed(correction('12-09 08:00', '12-09 17:00'));
     expect(await entries()).toEqual([e]);
+    const dto = {
+      id: e.id, userId: ana.id, ...times(e), deviceId: e.deviceId, autoClosed: true,
+      clockInReceivedAt: at('12-09 12:00').toISOString(), clockOutReceivedAt: null, flags: ['SYNC_GAP'], lateMinutes: null,
+    };
     const shown = {
       id, staffId: ana.id, staffName: 'ana', date: '2026-12-09',
       clockIn: at('12-09 08:00').toISOString(), clockOut: at('12-09 17:00').toISOString(),
-      originalClockIn: at('12-09 09:00').toISOString(), originalClockOut: at('12-10 00:00').toISOString(),
+      originalClockIn: null, originalClockOut: null, dayEntries: [dto], replacedEntries: [],
       reason: 'Forgot', status: 'open', createdAt: at('12-10 18:00').toISOString(), decidedBy: null, decidedAt: null,
     };
     expect(await list()).toEqual([shown]);
 
     setNow('12-10 19:00');
-    expect((await approve(id)).status).toBe(204);
-    expect(await entries()).toEqual([{ ...e, clockIn: at('12-09 08:00'), clockOut: at('12-09 17:00'), autoClosed: false }]);
-    const decided = { ...shown, status: 'approved', decidedBy: 'owner', decidedAt: at('12-10 19:00').toISOString() };
-    expect(await list()).toEqual([decided]);
-    expect(await prisma.correctionRequest.findFirst()).toMatchObject({ entryId: e.id, originalAutoClosed: true, decidedById: ownerId });
+    expect((await replace(id, e)).status).toBe(204);
+    const [saved] = await entries();
+    expect(await entries()).toEqual([
+      { id: expect.any(String), userId: ana.id, clockIn: at('12-09 08:00'), clockOut: at('12-09 17:00'), autoClosed: false,
+        clockInReceivedAt: null, clockOutReceivedAt: null, flags: '', autoCloseDueAt: null, deviceId: null },
+    ]);
+    const { userId: _userId, ...old } = e;
+    expect(await prisma.replacedEntry.findMany()).toEqual([{ ...old, requestId: id }]);
+    const decided = {
+      ...shown, status: 'approved', decidedBy: 'owner', decidedAt: at('12-10 19:00').toISOString(),
+      originalClockIn: times(e).clockIn, originalClockOut: times(e).clockOut, replacedEntries: [times(e)],
+    };
+    expect(await list()).toMatchObject([{ ...decided, dayEntries: [{ id: saved.id }] }]);
+    // Also kept where the previous release looks for them.
+    expect(await prisma.correctionRequest.findFirst()).toMatchObject({
+      entryId: saved.id, originalClockIn: e.clockIn, originalClockOut: e.clockOut, originalAutoClosed: true, decidedById: ownerId,
+    });
 
     // A second correction adds to the history instead of replacing it.
-    await approve(await filed(correction('12-09 08:30', '12-09 16:00')));
+    await replace(await filed(correction('12-09 08:30', '12-09 16:00')), saved);
     const [first, second] = await list();
-    expect(first).toEqual(decided);
-    expect(second).toMatchObject({ originalClockIn: shown.clockIn, originalClockOut: shown.clockOut });
-    expect((await prisma.correctionRequest.findMany()).map((r) => r.entryId)).toEqual([e.id, e.id]);
+    expect(first).toMatchObject({ ...decided, dayEntries: [{ clockIn: at('12-09 08:30').toISOString() }] });
+    expect(second.replacedEntries).toEqual([times(saved)]);
   });
 
-  it('adds an entry when none overlaps, which then counts in the timesheet', async () => {
+  it('replaces a stray evening record after a forgotten clock-in', async () => {
+    // The evening clock-out was taken as a clock-in, and closed at midnight.
+    const stray = await entry('12-09 17:05', '12-10 00:00', { autoClosed: true });
+    const id = await filed(correction('12-09 08:00', '12-09 17:00')); // does not overlap it
+    expect((await list())[0].dayEntries).toMatchObject([{ id: stray.id }]);
+    expect((await replace(id, stray)).status).toBe(204);
+    expect(await entries()).toMatchObject([{ clockIn: at('12-09 08:00'), clockOut: at('12-09 17:00') }]);
+    expect((await list())[0]).toMatchObject({ originalClockIn: times(stray).clockIn, replacedEntries: [times(stray)] });
+    expect((await asOwner('get', `/timesheet?staffId=${ana.id}`)).body[0].totalMinutes).toBe(9 * 60);
+  });
+
+  it('replaces several records at once, earliest first in the history', async () => {
+    const late = await entry('12-09 18:00', '12-09 19:00');
+    const night = await entry('12-08 22:00', '12-09 08:30'); // began the day before, but overlaps
+    const noon = await entry('12-09 09:00', '12-09 12:00');
+    const kept = await entry('12-09 20:00', '12-09 21:00');
+    await entry('12-08 08:00', '12-08 12:00'); // neither that date nor overlapping
+    const id = await filed(correction('12-09 08:00', '12-09 17:00'));
+    expect((await list())[0].dayEntries.map((e: any) => e.id)).toEqual([night.id, noon.id, late.id, kept.id]);
+    expect((await approve(id, 'corrections', [late.id, night.id, noon.id, noon.id])).status).toBe(204);
+    expect(await entries()).toMatchObject([
+      { clockIn: at('12-08 08:00') }, { clockIn: at('12-09 08:00'), clockOut: at('12-09 17:00') }, { id: kept.id },
+    ]);
+    expect((await list())[0]).toMatchObject({
+      originalClockIn: times(night).clockIn, originalClockOut: times(night).clockOut,
+      replacedEntries: [times(night), times(noon), times(late)],
+    });
+  });
+
+  it('refuses ids that are not in dayEntries, and changes nothing', async () => {
+    const ben = await staff('ben');
+    const bens = await prisma.timeEntry.create({ data: { userId: ben.id, clockIn: at('12-09 09:00'), clockOut: at('12-09 17:00') } });
+    const mine = await entry('12-09 09:00', '12-09 17:00');
+    const otherDay = await entry('12-08 09:00', '12-08 17:00');
+    const id = await filed(correction('12-09 08:00', '12-09 17:00'));
+    for (const wrong of [bens, otherDay, { id: 'nope' }]) expectError(await replace(id, mine, wrong), 400, 'VALIDATION_ERROR');
+    for (const body of [undefined, {}, { replaceEntryIds: null }, { replaceEntryIds: mine.id }, { replaceEntryIds: [1] }]) {
+      expectError(await asOwner('post', `/corrections/${id}/approve`).send(body), 400, 'VALIDATION_ERROR');
+    }
+    expect(await prisma.timeEntry.count()).toBe(3);
+    expect(await prisma.replacedEntry.count()).toBe(0);
+    expect((await list())[0]).toMatchObject({ status: 'open', replacedEntries: [] });
+    // Ben's record does not get in the way of Ana's.
+    expect((await replace(id, mine)).status).toBe(204);
+    expect(await prisma.timeEntry.findUnique({ where: { id: bens.id } })).toEqual(bens);
+  });
+
+  it('undoes everything when the last step fails', async () => {
+    const e = await entry('12-09 09:00', '12-09 17:00');
+    const id = await filed(correction('12-09 08:00', '12-09 17:00'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER fail_decision BEFORE UPDATE ON correction_requests BEGIN SELECT RAISE(ABORT, 'test'); END`,
+    );
+    try {
+      expect((await replace(id, e)).status).toBe(500);
+    } finally {
+      await prisma.$executeRawUnsafe('DROP TRIGGER fail_decision');
+    }
+    expect(await entries()).toEqual([e]);
+    expect(await prisma.replacedEntry.count()).toBe(0);
+    expect((await replace(id, e)).status).toBe(204);
+  });
+
+  it('shows what requests decided by the previous release replaced', async () => {
+    const old = {
+      staffId: ana.id, deviceId: 'd', date: '2026-12-09', clockIn: at('12-09 08:00'), clockOut: at('12-09 17:00'),
+      reason: 'Forgot', status: 'approved', decidedById: ownerId, decidedAt: at('12-10 09:00'),
+    };
+    const original = { originalClockIn: at('12-09 09:00'), originalClockOut: at('12-09 16:00'), originalAutoClosed: false };
+    await prisma.correctionRequest.createMany({
+      data: [
+        { ...old, ...original, createdAt: at('12-10 01:00') },
+        { ...old, ...original, originalClockOut: null, createdAt: at('12-10 02:00') }, // was still open
+        { ...old, createdAt: at('12-10 03:00') }, // added an entry
+        { ...old, ...original, status: 'rejected', createdAt: at('12-10 04:00') }, // only compared, nothing replaced
+      ],
+    });
+    const clockIn = at('12-09 09:00').toISOString();
+    const clockOut = at('12-09 16:00').toISOString();
+    expect(await list()).toMatchObject([
+      { originalClockIn: clockIn, originalClockOut: clockOut, replacedEntries: [{ clockIn, clockOut }] },
+      { originalClockIn: clockIn, originalClockOut: null, replacedEntries: [{ clockIn, clockOut: null }] },
+      { originalClockIn: null, originalClockOut: null, replacedEntries: [] },
+      { originalClockIn: null, originalClockOut: null, replacedEntries: [] },
+    ]);
+  });
+
+  it('adds an entry when none is chosen, which then counts in the timesheet', async () => {
     const morning = await entry('12-09 08:00', '12-09 12:00');
     const id = await filed(correction('12-09 12:00', '12-09 17:00')); // touching is not overlapping
     expect((await list())[0]).toMatchObject({ originalClockIn: null, originalClockOut: null });
@@ -210,61 +320,55 @@ describe('corrections', () => {
     expect((await asOwner('get', `/timesheet?staffId=${ana.id}`)).body[0].totalMinutes).toBe(9 * 60);
   });
 
-  it('closes an entry that is still open, so the next punch is a clock-in', async () => {
-    await entry('12-10 09:00', null);
+  it('replaces an open record, so the next punch is a clock-in', async () => {
+    const open = await entry('12-10 09:00', null);
     const id = await filed(correction('12-10 08:00', '12-10 17:00'));
-    expect((await list())[0]).toMatchObject({ originalClockIn: at('12-10 09:00').toISOString(), originalClockOut: null });
-    await approve(id);
+    expect((await list())[0].dayEntries).toMatchObject([{ id: open.id, clockOut: null }]);
+    expectError(await approve(id), 409, 'PUNCH_CONFLICT');
+    expect((await replace(id, open)).status).toBe(204);
     expect(await entries()).toMatchObject([{ clockIn: at('12-10 08:00'), clockOut: at('12-10 17:00') }]);
+    expect((await list())[0]).toMatchObject({ originalClockIn: times(open).clockIn, originalClockOut: null, replacedEntries: [times(open)] });
     expect((await kiosk('punch', { staffId: ana.id, pin: PIN })).body.action).toBe('in');
   });
 
   it('is not undone by automatic closing', async () => {
-    await entry('12-09 09:00', null);
-    await approve(await filed(correction('12-09 08:00', '12-09 17:00')));
-    expect((await prisma.correctionRequest.findFirst())!.originalClockOut).toEqual(at('12-10 00:00')); // closed first, as due
+    const e = await entry('12-09 09:00', null);
+    await replace(await filed(correction('12-09 08:00', '12-09 17:00')), e);
+    expect((await list())[0].originalClockOut).toBe(at('12-10 00:00').toISOString()); // closed first, as due
     await closeDueEntries(at('12-12 00:00'));
     expect(await entries()).toMatchObject([{ clockOut: at('12-09 17:00'), autoClosed: false }]);
   });
 
   it('handles overnight work on the date it starts', async () => {
     const e = await entry('12-08 22:30', '12-09 06:00');
-    await approve(await filed(correction('12-08 22:00', '12-09 06:30')));
-    expect(await entries()).toMatchObject([{ id: e.id, clockIn: at('12-08 22:00'), clockOut: at('12-09 06:30') }]);
+    await replace(await filed(correction('12-08 22:00', '12-09 06:30')), e);
+    expect(await entries()).toMatchObject([{ clockIn: at('12-08 22:00'), clockOut: at('12-09 06:30') }]);
   });
 
   it.each([
     ['another entry that day', '12-09 13:00', '12-09 17:00'],
     ['an overnight entry from the day before', '12-08 22:00', '12-09 08:30'],
     ['an open entry that day', '12-09 13:00', null],
-  ])('refuses to overlap %s, and stays open', async (_name, start, end) => {
+  ])('refuses to overlap %s that was not chosen, and stays open', async (_name, start, end) => {
     setNow('12-09 18:00');
-    await entry('12-09 09:00', '12-09 12:00');
+    const chosen = await entry('12-09 09:00', '12-09 12:00');
     await entry(start, end);
     const before = await entries();
     const id = await filed(correction('12-09 08:00', '12-09 14:00'));
-    expectError(await approve(id), 409, 'PUNCH_CONFLICT');
+    expectError(await replace(id, chosen), 409, 'PUNCH_CONFLICT');
     expect(await entries()).toEqual(before);
+    expect(await prisma.replacedEntry.count()).toBe(0);
     expect((await list())[0]).toMatchObject({ status: 'open', decidedBy: null, decidedAt: null });
     expect((await reject(id)).status).toBe(204);
   });
 
-  it("ignores other people's entries", async () => {
-    const ben = await staff('ben');
-    await prisma.timeEntry.create({ data: { userId: ben.id, clockIn: at('12-09 09:00'), clockOut: at('12-09 17:00') } });
-    expect((await approve(await filed(correction('12-09 08:00', '12-09 17:00')))).status).toBe(204);
-    expect(await entries()).toHaveLength(1);
-    expect(await prisma.timeEntry.findFirst({ where: { userId: ben.id } })).toMatchObject({ clockIn: at('12-09 09:00') });
-  });
-
-  it('keeps a rejected request with the values it was compared with', async () => {
+  it('keeps a rejected request, with nothing replaced', async () => {
     const e = await entry('12-09 09:00', '12-09 17:00');
     const id = await filed(correction('12-09 08:00', '12-09 17:00'));
     expect((await reject(id)).status).toBe(204);
     expect(await entries()).toEqual([e]);
-    await prisma.timeEntry.update({ where: { id: e.id }, data: { clockIn: at('12-09 10:00') } });
     expect((await list())[0]).toMatchObject({
-      status: 'rejected', decidedBy: 'owner', originalClockIn: at('12-09 09:00').toISOString(),
+      status: 'rejected', decidedBy: 'owner', originalClockIn: null, originalClockOut: null, replacedEntries: [],
     });
   });
 });

@@ -89,3 +89,55 @@ it('the corrections and leave migration only adds its tables', () => {
     db.close();
   }
 });
+
+it('the replaced entries migration only adds its table, and keeps earlier corrections', () => {
+  const NAME = '20261228000000_replaced_entries';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    db.exec(`
+      INSERT INTO users (id, name, email, passwordHash, updatedAt) VALUES ('u1', 'Ana', 'a@t.com', 'h', 1);
+      INSERT INTO time_entries (id, userId, clockIn, clockOut) VALUES ('e1', 'u1', 1000, 2000);
+      INSERT INTO correction_requests (id, staffId, deviceId, date, clockIn, clockOut, reason, status, createdAt, entryId, originalClockIn)
+        VALUES ('r1', 'u1', 'd1', '2026-12-09', 1000, 2000, 'Forgot', 'approved', 5, 'e1', 1500);
+    `);
+    const state = () => [
+      db.prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name <> 'replaced_entries' ORDER BY name").all(),
+      db.prepare('SELECT * FROM time_entries').all(),
+      db.prepare('SELECT * FROM correction_requests').all(),
+    ];
+    const before = state();
+    expect(before[0].map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(state()).toEqual(before);
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});
+
+it('the payroll migration only adds its tables', () => {
+  const NAME = '20261229000000_payroll';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    const objects = () =>
+      db
+        .prepare(
+          `SELECT name, sql FROM sqlite_master WHERE name <> 'sqlite_sequence' AND
+           tbl_name NOT IN ('pay_settings', 'holidays', 'daily_rates', 'short_decisions') ORDER BY name`,
+        )
+        .all();
+    const before = objects();
+    expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(objects()).toEqual(before);
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});

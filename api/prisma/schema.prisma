@@ -27,6 +27,10 @@ model User {
   leaveRequests      LeaveRequest[]      @relation("leaveStaff")
   decidedLeave       LeaveRequest[]      @relation("leaveDecider")
 
+  rates                 DailyRate[]
+  shortDecisions        ShortDecision[] @relation("shortDecisionStaff")
+  decidedShortDecisions ShortDecision[] @relation("shortDecisionDecider")
+
   @@map("users")
 }
 
@@ -157,8 +161,8 @@ model ShiftAlert {
   @@map("shift_alerts")
 }
 
-// Corrections asked for on the kiosk. The original values are copied here when the owner decides, so
-// the chain of requests with the same entryId is the history of that entry. Never delete rows.
+// Corrections asked for on the kiosk. Never delete rows: with ReplacedEntry they are the history of
+// the corrected time entries.
 model CorrectionRequest {
   id                 String    @id @default(cuid())
   staffId            String
@@ -173,14 +177,36 @@ model CorrectionRequest {
   decidedById        String?
   decidedBy          User?     @relation("correctionDecider", fields: [decidedById], references: [id])
   decidedAt          DateTime?
-  // Set by the decision. entryId is the entry changed or added (approved only). Not a relation.
+  // Set on approval. entryId is the entry with the requested times. Not a relation.
   entryId            String?
-  originalClockIn    DateTime? // null when there was no entry to change
+  // The earliest replaced entry. Requests approved before ReplacedEntry existed, or on an earlier
+  // build after a rollback, have only these, so keep reading and writing them.
+  originalClockIn    DateTime? // null when nothing was replaced
   originalClockOut   DateTime? // also null when that entry was still open
   originalAutoClosed Boolean?
+  replacedEntries    ReplacedEntry[]
 
   @@index([createdAt])
   @@map("correction_requests")
+}
+
+// Time entries taken out of time_entries by an approved correction, with all their old values. They
+// are moved here rather than marked there, so that no build counts them in hours. Never delete rows.
+model ReplacedEntry {
+  id                 String            @id // the id it had as a time entry
+  requestId          String
+  request            CorrectionRequest @relation(fields: [requestId], references: [id])
+  clockIn            DateTime
+  clockOut           DateTime? // null when it was still open
+  autoClosed         Boolean
+  clockInReceivedAt  DateTime?
+  clockOutReceivedAt DateTime?
+  flags              String
+  autoCloseDueAt     DateTime?
+  deviceId           String? // not a relation, only for the record
+
+  @@index([requestId])
+  @@map("replaced_entries")
 }
 
 // Unpaid leave asked for on the kiosk. Never delete rows.
@@ -200,4 +226,64 @@ model LeaveRequest {
 
   @@index([staffId, fromDate])
   @@map("leave_requests")
+}
+
+// Pay settings. Every save adds a row and the one with the highest id counts; with no rows the
+// contract's defaults do. Money is in centavos. Never delete rows.
+model PaySettings {
+  id                          Int      @id @default(autoincrement())
+  cutoffDay                   Int
+  overtimeMinimum             Int
+  roundingStep                Int
+  nightStart                  String // Manila "HH:mm"
+  nightEnd                    String
+  overtimePay                 Int
+  nightPayPerHour             Int
+  restDayPercent              Int
+  regularHolidayWorkedPercent Int
+  regularHolidayOffPercent    Int
+  specialHolidayWorkedPercent Int
+  savedAt                     DateTime @default(now())
+
+  @@map("pay_settings")
+}
+
+model Holiday {
+  id   String @id @default(cuid())
+  date String @unique // Manila "YYYY-MM-DD"
+  name String
+  type String // "regular" | "special"
+
+  @@map("holidays")
+}
+
+// Daily rates in centavos. A day uses the latest effectiveFrom up to it, and of those with the same
+// date the highest id. Never change or delete rows.
+model DailyRate {
+  id            Int      @id @default(autoincrement())
+  staffId       String
+  staff         User     @relation(fields: [staffId], references: [id])
+  dailyRate     Int
+  effectiveFrom String // Manila "YYYY-MM-DD"
+  createdAt     DateTime @default(now())
+
+  @@index([staffId, effectiveFrom])
+  @@map("daily_rates")
+}
+
+// The owner's decisions on short time left after offset. The highest id per person and date counts,
+// and only while the time left is still shortMinutes. Never change or delete rows.
+model ShortDecision {
+  id           Int      @id @default(autoincrement())
+  staffId      String
+  staff        User     @relation("shortDecisionStaff", fields: [staffId], references: [id])
+  date         String // Manila "YYYY-MM-DD"
+  shortMinutes Int // what was left when it was decided
+  deduct       Int // centavos; 0 pays the full day
+  decidedById  String
+  decidedBy    User     @relation("shortDecisionDecider", fields: [decidedById], references: [id])
+  decidedAt    DateTime @default(now())
+
+  @@index([staffId, date])
+  @@map("short_decisions")
 }

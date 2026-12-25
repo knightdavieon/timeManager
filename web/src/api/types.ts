@@ -225,9 +225,13 @@ export interface StaffRequest {
 }
 
 export interface Correction extends StaffRequest, CorrectionInput {
-  /** Null when nothing was recorded. */
+  /** From the earliest replaced record. Null when none was replaced. */
   originalClockIn: string | null;
   originalClockOut: string | null;
+  /** The person's records that started on `date` or overlap the requested times. */
+  dayEntries: TimeEntry[];
+  /** Old values of the records an approval replaced. */
+  replacedEntries: Pick<TimeEntry, 'clockIn' | 'clockOut'>[];
 }
 
 export interface Leave extends StaffRequest, LeaveInput {}
@@ -237,6 +241,100 @@ export interface TimesheetRow {
   name: string;
   entries: TimeEntry[];
   totalMinutes: number;
+}
+
+/** Owner pay rules. Money is in centavos. Percents are extra, on top of the daily rate. */
+export interface PaySettings {
+  /** The first cutoff of a month is day 1 to this day, the second is the rest of the month. */
+  cutoffDay: number;
+  /** Minutes. */
+  overtimeMinimum: number;
+  /** Minutes. */
+  roundingStep: number;
+  /** Manila "HH:mm". */
+  nightStart: string;
+  nightEnd: string;
+  overtimePay: number;
+  nightPayPerHour: number;
+  restDayPercent: number;
+  regularHolidayWorkedPercent: number;
+  regularHolidayOffPercent: number;
+  specialHolidayWorkedPercent: number;
+}
+
+export interface HolidayInput {
+  /** Manila date. */
+  date: string;
+  name: string;
+  type: 'regular' | 'special';
+}
+
+export interface Holiday extends HolidayInput {
+  id: string;
+}
+
+export interface DailyRate {
+  /** Centavos. */
+  dailyRate: number;
+  /** Manila date. */
+  effectiveFrom: string;
+}
+
+export type PayFlag = 'SHORT_UNDECIDED' | 'NEEDS_CHECKING';
+
+export interface PayrollDay {
+  /** Manila date the shift starts on. */
+  date: string;
+  /** Null on a rest day. */
+  shift: Pick<Shift, 'start' | 'end'> | null;
+  entries: TimeEntry[];
+  workedMinutes: number;
+  shortMinutes: number;
+  offsetMinutes: number;
+  overtimeMinutes: number;
+  leave: boolean;
+  /** The contract does not give its shape. Taken to be the holiday record. */
+  holiday: Partial<HolidayInput> | null;
+  /** Centavos. Null while pending, or when there is no amount. */
+  pay: number | null;
+  flags: PayFlag[];
+}
+
+export interface PayrollTotals {
+  workedMinutes: number;
+  shortMinutes: number;
+  offsetMinutes: number;
+  overtimeMinutes: number;
+  nightMinutes: number;
+  restDayMinutes: number;
+  regularHolidayMinutes: number;
+  specialHolidayMinutes: number;
+  /** Centavos. */
+  pay: number | null;
+  /** The contract does not say if this is a yes/no or a count, so only test whether it is set. */
+  pending: boolean | number;
+}
+
+export interface PayrollPerson {
+  staffId: string;
+  name: string;
+  days: PayrollDay[];
+  totals: PayrollTotals;
+}
+
+export interface Payroll {
+  from: string;
+  to: string;
+  /** A tablet has unsent punches, or has not synced since the cutoff ended. */
+  unsyncedWarning: boolean;
+  staff: PayrollPerson[];
+}
+
+export interface ShortDecisionInput {
+  staffId: string;
+  date: string;
+  /** Centavos. 0 pays the full day. */
+  deduct: number;
 }
 
 export type LogoType = 'image/png' | 'image/jpeg';
