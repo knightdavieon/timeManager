@@ -112,3 +112,8 @@ export function minutesInRange(start: string, end: string, range: { from: string
   const to = Math.min(Date.parse(end), Date.parse(range.to));
   return Math.max(0, Math.floor((to - from) / 60_000));
 }
+
+/** "Dec 21, 2026" */
+export function formatDayWithYear(day: string): string {
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(`${day}T00:00:00Z`));
+}

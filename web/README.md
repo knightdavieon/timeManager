@@ -36,7 +36,10 @@ npm run dev            # http://localhost:5173
   - Requests: staff file them on the kiosk (**Fix my hours**, **Ask for leave**) and the owner decides under `/owner/requests`.
     Three sample corrections and one leave request are there. Tick the records a correction replaces, or none to add the hours.
     Bea's correction overlaps a record, so approving it is refused unless that record is ticked.
-    The mock's pay period is day 1 to 15, then 16 to month end. Requests need a connection and are never saved on the tablet.
+    The pay period follows the cutoff day in the pay settings. Requests need a connection and are never saved on the tablet.
+  - Pay: rules, daily rates and holidays are under `/owner/pay-settings`, the cutoff report under `/owner/payroll`.
+    Choose **Previous cutoff** for the samples: Sam has short time to decide and a day to check, and Bea has overtime
+    that offsets short time. The mock's pay math is only for trying the screens; the backend decides the real amounts.
 - `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
   (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
 
@@ -71,7 +74,7 @@ A new version downloads in the background and starts only when the kiosk is on t
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/staff`, `/owner/devices`, `/owner/settings`
+- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/devices`, `/owner/settings`
 - `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)
@@ -80,4 +83,5 @@ A new version downloads in the background and starts only when the kiosk is on t
   between online and saved, `sync.ts` and `useSync.ts` send them. `RequestFlow.tsx` files corrections and leave, online only
 - `sw/sw.js` — service worker for `/kiosk` only; `vite.config.ts` fills in the file list at build time
 - `public/` — app manifest and icons
+- `src/cutoff.ts`, `src/money.ts` — cutoff dates; pesos on screen, whole centavos in data
 - `src/time.ts` — display helpers; times are UTC in data, shown in Asia/Manila
