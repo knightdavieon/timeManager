@@ -48,60 +48,93 @@ export function fileCorrection(deviceId: string, body: z.infer<typeof correction
 
 type Requested = Pick<CorrectionRequest, 'staffId' | 'date' | 'clockIn' | 'clockOut'>;
 
-const overlapping = ({ staffId, clockIn, clockOut }: Requested) => ({
-  userId: staffId,
+const overlapping = ({ clockIn, clockOut }: Requested) => ({
   clockIn: { lt: clockOut },
   OR: [{ clockOut: null }, { clockOut: { gt: clockIn } }],
 });
 
-/**
- * The entry a correction changes, or null if it adds one. The request does not name an entry, so it
- * is the first one begun on that date that overlaps the requested times. Entries that do not overlap
- * are left alone, as people can work twice in a day.
- */
-export function findCorrectedEntry(request: Requested): Promise<TimeEntry | null> {
+/** The entries the owner may replace: the person's that began on that date or overlap the requested times. */
+export function findDayEntries(request: Requested): Promise<TimeEntry[]> {
   const from = manilaDate(request.date);
-  return prisma.timeEntry.findFirst({
-    where: { AND: [overlapping(request), { clockIn: { gte: from, lt: nextManilaMidnight(from) } }] },
+  return prisma.timeEntry.findMany({
+    where: {
+      userId: request.staffId,
+      OR: [{ clockIn: { gte: from, lt: nextManilaMidnight(from) } }, overlapping(request)],
+    },
     orderBy: { clockIn: 'asc' },
   });
 }
 
-/** Applies or refuses an open correction, and copies the original values to its record. */
-export function decideCorrection(id: string, status: 'approved' | 'rejected', decidedById: string): Promise<void> {
+type Times = Pick<TimeEntry, 'clockIn' | 'clockOut'>;
+
+/** The old values of what an approved request replaced, earliest first. */
+export function replacedTimes(request: CorrectionRequest & { replacedEntries: Times[] }): Times[] {
+  if (request.status !== 'approved') return [];
+  if (request.replacedEntries.length) {
+    return request.replacedEntries.map(({ clockIn, clockOut }) => ({ clockIn, clockOut }));
+  }
+  // Approved by a build that replaced at most one entry and kept its values on the request.
+  const { originalClockIn, originalClockOut } = request;
+  return originalClockIn ? [{ clockIn: originalClockIn, clockOut: originalClockOut }] : [];
+}
+
+const approvalSchema = z.object({ replaceEntryIds: z.array(z.string()) });
+
+async function findOpenRequest(id: string): Promise<CorrectionRequest> {
+  const request = await prisma.correctionRequest.findUnique({ where: { id } });
+  if (!request) throw new ApiError(404, 'NOT_FOUND', 'Correction request not found');
+  if (request.status !== 'open') throw new ApiError(409, 'ALREADY_DECIDED', 'This request was already decided');
+  return request;
+}
+
+export function rejectCorrection(id: string, decidedById: string): Promise<void> {
   return runExclusive(async () => {
-    const request = await prisma.correctionRequest.findUnique({ where: { id } });
-    if (!request) throw new ApiError(404, 'NOT_FOUND', 'Correction request not found');
-    if (request.status !== 'open') throw new ApiError(409, 'ALREADY_DECIDED', 'This request was already decided');
-
-    const { staffId, clockIn, clockOut } = request;
-    const now = new Date();
-    await closeDueEntries(now, staffId);
-    const entry = await findCorrectedEntry(request);
-    const decision = {
-      status,
-      decidedById,
-      decidedAt: now,
-      originalClockIn: entry?.clockIn,
-      originalClockOut: entry?.clockOut,
-      originalAutoClosed: entry?.autoClosed,
-    };
-    if (status === 'rejected') {
-      await prisma.correctionRequest.update({ where: { id }, data: decision });
-      return;
-    }
-
-    const others = await prisma.timeEntry.count({
-      where: { ...overlapping(request), id: { not: entry?.id } },
+    await findOpenRequest(id);
+    await prisma.correctionRequest.update({
+      where: { id },
+      data: { status: 'rejected', decidedById, decidedAt: new Date() },
     });
-    if (others) throw new ApiError(409, 'PUNCH_CONFLICT', 'These times overlap other time entries');
+  });
+}
 
+/** Replaces the entries the owner chose by one with the requested times, or changes nothing. */
+export function approveCorrection(id: string, decidedById: string, body: unknown): Promise<void> {
+  return runExclusive(async () => {
+    const request = await findOpenRequest(id);
+    const chosen = new Set(approvalSchema.parse(body).replaceEntryIds);
+    const now = new Date();
+    await closeDueEntries(now, request.staffId);
+
+    const replaced = (await findDayEntries(request)).filter((e) => chosen.has(e.id));
+    if (replaced.length !== chosen.size) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'replaceEntryIds: must be records listed in dayEntries');
+    }
+    const ids = [...chosen];
+    const { staffId, clockIn, clockOut } = request;
+    const others = await prisma.timeEntry.count({
+      where: { ...overlapping(request), userId: staffId, id: { notIn: ids } },
+    });
+    if (others) throw new ApiError(409, 'PUNCH_CONFLICT', 'These times overlap a record that was not chosen');
+
+    const earliest = replaced.at(0);
     await prisma.$transaction(async (tx) => {
-      // Received times and flags describe the real punches, so a changed entry keeps them.
-      const saved = entry
-        ? await tx.timeEntry.update({ where: { id: entry.id }, data: { clockIn, clockOut, autoClosed: false } })
-        : await tx.timeEntry.create({ data: { userId: staffId, clockIn, clockOut } });
-      await tx.correctionRequest.update({ where: { id }, data: { ...decision, entryId: saved.id } });
+      await tx.replacedEntry.createMany({
+        data: replaced.map(({ userId: _sameAsRequest, ...values }) => ({ ...values, requestId: id })),
+      });
+      await tx.timeEntry.deleteMany({ where: { id: { in: ids } } });
+      const saved = await tx.timeEntry.create({ data: { userId: staffId, clockIn, clockOut } });
+      await tx.correctionRequest.update({
+        where: { id },
+        data: {
+          status: 'approved',
+          decidedById,
+          decidedAt: now,
+          entryId: saved.id,
+          originalClockIn: earliest?.clockIn,
+          originalClockOut: earliest?.clockOut,
+          originalAutoClosed: earliest?.autoClosed,
+        },
+      });
     });
   });
 }

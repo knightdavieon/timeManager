@@ -157,8 +157,8 @@ model ShiftAlert {
   @@map("shift_alerts")
 }
 
-// Corrections asked for on the kiosk. The original values are copied here when the owner decides, so
-// the chain of requests with the same entryId is the history of that entry. Never delete rows.
+// Corrections asked for on the kiosk. Never delete rows: with ReplacedEntry they are the history of
+// the corrected time entries.
 model CorrectionRequest {
   id                 String    @id @default(cuid())
   staffId            String
@@ -173,14 +173,36 @@ model CorrectionRequest {
   decidedById        String?
   decidedBy          User?     @relation("correctionDecider", fields: [decidedById], references: [id])
   decidedAt          DateTime?
-  // Set by the decision. entryId is the entry changed or added (approved only). Not a relation.
+  // Set on approval. entryId is the entry with the requested times. Not a relation.
   entryId            String?
-  originalClockIn    DateTime? // null when there was no entry to change
+  // The earliest replaced entry. Requests approved before ReplacedEntry existed, or on an earlier
+  // build after a rollback, have only these, so keep reading and writing them.
+  originalClockIn    DateTime? // null when nothing was replaced
   originalClockOut   DateTime? // also null when that entry was still open
   originalAutoClosed Boolean?
+  replacedEntries    ReplacedEntry[]
 
   @@index([createdAt])
   @@map("correction_requests")
+}
+
+// Time entries taken out of time_entries by an approved correction, with all their old values. They
+// are moved here rather than marked there, so that no build counts them in hours. Never delete rows.
+model ReplacedEntry {
+  id                 String            @id // the id it had as a time entry
+  requestId          String
+  request            CorrectionRequest @relation(fields: [requestId], references: [id])
+  clockIn            DateTime
+  clockOut           DateTime? // null when it was still open
+  autoClosed         Boolean
+  clockInReceivedAt  DateTime?
+  clockOutReceivedAt DateTime?
+  flags              String
+  autoCloseDueAt     DateTime?
+  deviceId           String? // not a relation, only for the record
+
+  @@index([requestId])
+  @@map("replaced_entries")
 }
 
 // Unpaid leave asked for on the kiosk. Never delete rows.

@@ -61,6 +61,20 @@ While on the earlier build, requests are kept but cannot be filed, seen or decid
 were already approved stay in the time entries. Updating again (with `npm run db:deploy`) brings all
 requests back.
 
+### Rolling back the choice of replaced records
+The migration `20261228000000_replaced_entries` only adds the table `replaced_entries`, so the build
+before it (and v0.9.0) runs on the new database. **Keep the database as it is**; do not drop the
+table, as it holds the only full copy of replaced records.
+1. Stop the API and copy the database file.
+2. `git checkout` the earlier commit or tag, then in `api/`: `npm ci`, `npx prisma generate`,
+   `npm run build`. Start it. Do not run `prisma migrate dev` or `migrate reset`.
+3. Roll `web/` back with it: approving is different in the two builds.
+
+While on the earlier build, hours stay correct, because replaced records are no longer among the time
+entries. It again picks the record to change by itself, so leave requests with stray records open. It
+shows only the earliest replaced record of a request. After updating again (with `npm run db:deploy`)
+everything replaced is shown, including by requests approved in the meantime.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -163,16 +177,19 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   It is only checked when a correction is filed, so the owner can still decide it later.
 - A correction's `clockIn` must be on its `date` in Manila, and its `clockOut` after that, by at most
   24 hours and not in the future. Overnight work belongs to the date it starts.
-- A correction changes the person's first entry begun on that date that overlaps the requested times.
-  If none does, it adds an entry. If the new times would overlap any other entry, approving gives
-  `PUNCH_CONFLICT` and the request stays open.
-- While a request is open, `originalClockIn` and `originalClockOut` show the entry as it is now, which
-  is what approving would change. Both are null if it would add one; only `originalClockOut` is null
-  if that entry is still open. The decision copies them to the request, where they stay.
-- An approved change sets `autoClosed` to false, so a late synced clock-out cannot replace it. The
-  received times, flags and device of the real punches stay on the entry. An added entry has none.
-- History: `correction_requests` keeps every request, who decided it and when, the original values,
-  and the id of the entry (`entryId`). Several corrections of one entry share that id.
+- The owner chooses which records an approval replaces, from `dayEntries`. Records due for automatic
+  closing are closed first. If the requested times overlap a record that was not chosen, approving
+  gives `PUNCH_CONFLICT` and the request stays open. It is all one transaction.
+- The new record has a new id, `autoClosed` false, and no received times, flags or device, because
+  its times come from the request and not from punches. A late synced clock-out cannot change it.
+- History: replaced records move from `time_entries` to `replaced_entries` with all their values and
+  their old id, linked to the request. `entryId` on the request is the new record. If that one is
+  replaced later, its row in `replaced_entries` has the same id, which links the corrections.
+- `originalClockIn` and the like on the request still holds the earliest replaced record. Requests approved by an
+  earlier build have only that, and `replacedEntries` is then read from it.
+- `dayEntries` shows the records as they are now, also for requests that are already decided.
+- Rejected requests replaced nothing, so their original times are null. Earlier builds showed the
+  record they were compared with; that is still in the database.
 - Leave may be in the past or future and has no maximum length. Approving it changes no shifts or
   time entries.
 
