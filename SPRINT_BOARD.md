@@ -1,18 +1,20 @@
 # Sprint board
-Current batch: 10 (Milestone 1, last batch: payroll)
+Current batch: 11 (Milestone 1, rest day pay)
 
 ## To do
 
 ## In progress
 ## Review
-- [ ] B19 (backend) Owner picks what a correction replaces
-- [ ] F20 (frontend) Pick records when approving a correction
-- [ ] B17 (backend) Pay settings, holidays, daily rates
-- [ ] B18 (backend) Cutoff report, short-time decisions, CSV export
-- [ ] F18 (frontend) Owner pay settings, holidays, rates
-- [ ] F19 (frontend) Cutoff report
+- [ ] B20 (backend) Rest day full, half and undecided pay
+- [ ] F21 (frontend) Rest day pay decisions
 
 ## Done
+- [x] B19 (backend) Owner picks what a correction replaces
+- [x] F20 (frontend) Pick records when approving a correction
+- [x] B17 (backend) Pay settings, holidays, daily rates
+- [x] B18 (backend) Cutoff report, short-time decisions, CSV export
+- [x] F18 (frontend) Owner pay settings, holidays, rates
+- [x] F19 (frontend) Cutoff report
 - [x] B15 (backend) Correction requests
 - [x] B16 (backend) Leave requests
 - [x] F16 (frontend) Kiosk correction and leave requests

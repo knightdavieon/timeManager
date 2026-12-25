@@ -16,6 +16,7 @@ Built, waiting for the owner to merge and test:
 - Pay settings, holidays and daily rates, set by owners
 - Cutoff report with offset, short-time decisions and pay (owners only)
 - Hours-only CSV export per person
+- Rest day pay: full day from 8 hours, half from 4, owner decides below 4
 
 ### Rolling back to v0.9.0
 1. Make sure every tablet shows nothing unsynced, and decide open punch issues.
