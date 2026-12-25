@@ -1,6 +1,6 @@
 # Roadmap
 
-## Milestone 1 (v1.0): planning
+## Milestone 1 (v1.0): built, waiting for owner testing
 Finish the prototype, then:
 1. Offline kiosk: installable app, punches saved until the server confirms them,
    and late marks (more than 15 minutes after shift start)
@@ -15,7 +15,17 @@ Added by the owner: bigger logo, smaller app name, and a clock on the kiosk page
 Not included: deployment readiness (Dockerfile, single-port serving), skipped by the owner.
 Deferred: domain, backups, offline test on the real tablet (after production deployment).
 
-Status: offline kiosk built. Corrections, leave and payroll contract approved.
+Status: all features built. Next: owner tests, then revisions, then the v1.0.0 tag.
+
+Open revision questions (pay):
+- Two shifts on one date, work on a holiday that is also a rest day, work on approved leave,
+  shifts that overlap the next day: pay stays pending.
+- Regular holiday not worked pays only its percent (0 by default).
+- Any rest day work pays the full daily rate.
+- Leaving mid-shift and returning is not counted as short.
+- Changing settings or backdating a rate changes past cutoffs.
+- An auto-closed day from an ended cutoff can stay pending for good.
+- The CSV does not show which hours are still pending.
 
 ## Next, after v1.0: deploy to the VPS
 - Its own Docker image: Dockerfile, port 3000, database in /data, secrets from environment variables

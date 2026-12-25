@@ -12,6 +12,10 @@ Built, waiting for the owner to merge and test:
 - Bigger logo, smaller app name, live clock on the kiosk
 - Correction and unpaid leave requests from the tablet, approved by owners
 - Fixed: kiosk could forget it was offline, or lose a "not sent" message
+- Owner picks which records a correction replaces
+- Pay settings, holidays and daily rates, set by owners
+- Cutoff report with offset, short-time decisions and pay (owners only)
+- Hours-only CSV export per person
 
 ### Rolling back to v0.9.0
 1. Make sure every tablet shows nothing unsynced, and decide open punch issues.
