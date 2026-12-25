@@ -12,9 +12,10 @@ interface Props {
   error: string | null;
   onSubmit: (pin: string) => void;
   onCancel: () => void;
+  cancelLabel?: string;
 }
 
-export function PinPad({ staffName, prompt, busy, error, onSubmit, onCancel }: Props) {
+export function PinPad({ staffName, prompt, busy, error, onSubmit, onCancel, cancelLabel = 'Back to names' }: Props) {
   const [pin, setPin] = useState('');
 
   useEffect(() => {
@@ -69,7 +70,7 @@ export function PinPad({ staffName, prompt, busy, error, onSubmit, onCancel }: P
       </div>
       <div className="pin-actions">
         <button type="button" disabled={busy} onClick={onCancel}>
-          Back to names
+          {cancelLabel}
         </button>
         <button type="button" className="primary" disabled={busy || pin.length < MIN_PIN} onClick={submit}>
           {busy ? 'Checking…' : 'Enter'}

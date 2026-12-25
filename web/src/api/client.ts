@@ -6,9 +6,13 @@ import type {
   BulkUpdateInput,
   ClockStatus,
   CopyWeekInput,
+  Correction,
+  CorrectionInput,
   Device,
   KioskConfig,
   KioskStaff,
+  Leave,
+  LeaveInput,
   LoginResponse,
   LogoType,
   PairingCode,
@@ -95,6 +99,14 @@ export function createApi(
       user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/approve`, action && { action }),
     rejectPunchIssue: (id: string) => user<void>('POST', `/punch-issues/${encodeURIComponent(id)}/reject`),
 
+    // Requests from staff (owner)
+    listCorrections: () => user<Correction[]>('GET', '/corrections'),
+    decideCorrection: (id: string, decision: 'approve' | 'reject') =>
+      user<void>('POST', `/corrections/${encodeURIComponent(id)}/${decision}`),
+    listLeave: () => user<Leave[]>('GET', '/leave'),
+    decideLeave: (id: string, decision: 'approve' | 'reject') =>
+      user<void>('POST', `/leave/${encodeURIComponent(id)}/${decision}`),
+
     // Kiosk
     kioskStaff: () => kiosk<KioskStaff[]>('GET', '/kiosk/staff'),
     whoIsIn: () => kiosk<WhoIsIn[]>('GET', '/kiosk/who-is-in'),
@@ -103,6 +115,12 @@ export function createApi(
     punch: (staffId: string, pin: string, id: string) =>
       kiosk<PunchResult>('POST', '/kiosk/punch', { id, staffId, pin }),
     syncPunches: (body: SyncInput) => kiosk<{ received: string[] }>('POST', '/kiosk/punches/sync', body),
+
+    /** Unlike a punch, these have no id of their own: sending one twice files it twice. */
+    requestCorrection: (staffId: string, pin: string, body: CorrectionInput) =>
+      kiosk<{ id: string }>('POST', '/kiosk/corrections', { staffId, pin, ...body }),
+    requestLeave: (staffId: string, pin: string, body: LeaveInput) =>
+      kiosk<{ id: string }>('POST', '/kiosk/leave', { staffId, pin, ...body }),
 
     // Shifts
     listShifts: (q: RangeQuery & { staffId?: string } = {}) => user<Shift[]>('GET', `/shifts${qs({ ...q })}`),

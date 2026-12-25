@@ -3,7 +3,8 @@ import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import { mockBulkShifts } from './mockBulk';
 import { createMockOffline, newEntry } from './mockOffline';
-import type { Device, PunchAction, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
+import { createMockRequests } from './mockRequests';
+import type { CorrectionInput, Device, LeaveInput, PunchAction, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
 
 /**
  * In-browser fake backend that follows API_CONTRACT.md for the endpoints
@@ -144,6 +145,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   const entries: TimeEntry[] = seeded.entries;
   const issues: PunchIssue[] = seeded.issues;
   const offline = createMockOffline(users, entries, issues);
+  const requests = createMockRequests(entries, options.seedActivity !== false);
   /** Online punches by their id, so repeating one returns the first result. */
   const punched = new Map<string, { staffId: string; result: PunchResult }>();
   const devices: Device[] = [
@@ -174,11 +176,8 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     }
   }
 
-  function punch(req: ApiRequest): PunchResult {
-    const { id, staffId, pin } = (req.body ?? {}) as { id?: string; staffId?: string; pin?: string };
-    const first = id ? punched.get(id) : undefined;
-    if (first && first.staffId !== staffId) throw invalid('This id belongs to another punch.');
-    if (first) return first.result;
+  /** Punches and kiosk requests share the lockout. */
+  function checkPin(staffId?: string, pin?: string): MockUser {
     const now = Date.now();
     pinFailures = pinFailures.filter((t) => now - t < PIN_FAILURE_WINDOW_MS);
     if (pinFailures.length >= MAX_PIN_FAILURES) {
@@ -190,7 +189,16 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       pinFailures.push(now);
       throw new ApiError(401, 'INVALID_PIN', 'Wrong PIN.');
     }
-    const at = new Date(now).toISOString();
+    return u;
+  }
+
+  function punch(req: ApiRequest): PunchResult {
+    const { id, staffId, pin } = (req.body ?? {}) as { id?: string; staffId?: string; pin?: string };
+    const first = id ? punched.get(id) : undefined;
+    if (first && first.staffId !== staffId) throw invalid('This id belongs to another punch.');
+    if (first) return first.result;
+    const u = checkPin(staffId, pin);
+    const at = new Date().toISOString();
     const open = openEntry(u.id);
     if (open) Object.assign(open, { clockOut: at, clockOutReceivedAt: at });
     else entries.push(newEntry(`e-${nextId++}`, u.id, at));
@@ -308,6 +316,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       const owner = requireOwner(req);
       const { action } = (req.body ?? {}) as { action?: PunchAction };
       return offline.decide(decodeURIComponent(decision[1]), decision[2] as 'approve' | 'reject', owner.name, action);
+    }
+    const request = /^\/(corrections|leave)\/([^/]+)\/(approve|reject)$/.exec(path);
+    if (request && req.method === 'POST') {
+      const owner = requireOwner(req);
+      const decide = request[1] === 'leave' ? requests.decideLeave : requests.decideCorrection;
+      return decide(decodeURIComponent(request[2]), request[3] as 'approve' | 'reject', owner.name);
     }
     const key = `${req.method} ${path}`;
 
@@ -427,6 +441,21 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       case 'GET /punch-issues':
         requireOwner(req);
         return issues;
+      case 'GET /corrections':
+        requireOwner(req);
+        return requests.corrections;
+      case 'GET /leave':
+        requireOwner(req);
+        return requests.leave;
+      case 'POST /kiosk/corrections':
+      case 'POST /kiosk/leave': {
+        requireDevice(req);
+        const { staffId, pin, ...input } = (req.body ?? {}) as { staffId?: string; pin?: string };
+        const u = checkPin(staffId, pin);
+        return path === '/kiosk/leave'
+          ? requests.fileLeave(u, input as LeaveInput)
+          : requests.fileCorrection(u, input as CorrectionInput);
+      }
       case 'GET /kiosk/config':
         requireDevice(req);
         return offline.pinKey().then((pinKey) => ({ pinKey, serverTime: new Date().toISOString() }));
