@@ -308,3 +308,19 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   Successful PUT and POST for settings, rates and holidays -> the saved record.
 - Errors: VALIDATION_ERROR (400), OUTSIDE_CUTOFF (400), NOT_FOUND (404),
   ALREADY_DECIDED (409), PUNCH_CONFLICT (409)
+
+## Correction requests: choosing what is replaced
+
+- GET /corrections items add dayEntries: [ time entry ], the person's
+  records that started on that date or overlap the requested times,
+  and replacedEntries: [ { clockIn, clockOut } ].
+- POST /corrections/:id/approve requires { replaceEntryIds: [ id ] },
+  chosen from dayEntries. An empty list adds the hours as a new record.
+- The chosen records are replaced by one record with the requested times.
+  They no longer appear in the timesheet or pay. Their old values are
+  kept in replacedEntries.
+- originalClockIn and originalClockOut are from the earliest replaced
+  record, or null if none.
+- An id not in dayEntries: VALIDATION_ERROR (400).
+- Overlap with a record that was not chosen: PUNCH_CONFLICT (409), and
+  nothing changes.
