@@ -1,4 +1,4 @@
-import type { DailyRate, Holiday, LeaveRequest, Shift, ShortDecision, TimeEntry } from '@prisma/client';
+import type { DailyRate, Holiday, LeaveRequest, RestDayDecision, Shift, ShortDecision, TimeEntry } from '@prisma/client';
 import { addDays, daysBetween, manilaDate, nextManilaMidnight, toManilaDate } from './manila';
 import type { PayRules } from './paySettings';
 
@@ -7,8 +7,11 @@ import type { PayRules } from './paySettings';
 const MINUTE_MS = 60_000;
 /** An unreviewed punch this close to a shift can belong to it, even on another calendar day. */
 const PUNCH_MARGIN_MS = 2 * 60 * MINUTE_MS;
+/** On a rest day: from here the daily rate, from half of it half the rate, and below that the owner decides. */
+const FULL_REST_DAY_MINUTES = 480;
+const HALF_REST_DAY_MINUTES = 240;
 
-export type PayFlag = 'SHORT_UNDECIDED' | 'NEEDS_CHECKING';
+export type PayFlag = 'SHORT_UNDECIDED' | 'REST_DAY_UNDECIDED' | 'NEEDS_CHECKING';
 
 export interface PayInput {
   /** Every Manila date of the cutoff, in order. */
@@ -26,6 +29,7 @@ export interface PayInput {
   leave: Pick<LeaveRequest, 'fromDate' | 'toDate'>[];
   rates: Pick<DailyRate, 'id' | 'dailyRate' | 'effectiveFrom'>[];
   decisions: Pick<ShortDecision, 'id' | 'date' | 'shortMinutes' | 'deduct'>[];
+  restDayDecisions: Pick<RestDayDecision, 'id' | 'date' | 'workedMinutes' | 'pay'>[];
 }
 
 export interface PayDay {
@@ -43,7 +47,11 @@ export interface PayDay {
   offsetMinutes: number;
   /** Counted overtime, including what went into offsets. */
   overtimeMinutes: number;
-  /** Before any deduction for short time; null if it cannot be worked out (yet). */
+  /** Too little work on a rest day for a fixed amount, so the owner decides the pay. */
+  ownerDecides: boolean;
+  /** Included in fullPay. */
+  nightPay: number;
+  /** The most the day can pay, before an owner's decision; null if it cannot be worked out (yet). */
   fullPay: number | null;
   /** null while pending. */
   pay: number | null;
@@ -97,7 +105,7 @@ function rateOn(date: string, rates: PayInput['rates']): number | null {
   return started[0]?.dailyRate ?? null;
 }
 
-/** One day before offsets and decisions: `pay` is still null and no short time is flagged. */
+/** One day before offsets and decisions: `pay` is still null and nothing is flagged as undecided. */
 function workOutDay(date: string, input: PayInput): PayDay {
   const { now, rules, shifts, leave, holidays } = input;
   const ownShifts = shifts.filter((s) => toManilaDate(s.start) === date);
@@ -132,12 +140,8 @@ function workOutDay(date: string, input: PayInput): PayDay {
     unreviewed ||
     entries.some((e) => !e.clockOut || e.autoClosed) ||
     // The contract has no rule for these, so no amount is worked out for them: work on leave, several
-    // shifts on one day, a shift that overlaps the next day's, and two percents on one day.
-    (entries.length > 0 &&
-      (onLeave ||
-        ownShifts.length > 1 ||
-        (nextStart !== undefined && nextStart < end) ||
-        (holidayPercent > 0 && restPercent > 0)));
+    // shifts on one day, and a shift that overlaps the next day's.
+    (entries.length > 0 && (onLeave || ownShifts.length > 1 || (nextStart !== undefined && nextStart < end)));
   const over = now >= (shift ? new Date(end) : nextManilaMidnight(manilaDate(date)));
 
   const afterEnd = clip(spans, end, Infinity);
@@ -160,13 +164,17 @@ function workOutDay(date: string, input: PayInput): PayDay {
 
   const rate = rateOn(date, input.rates);
   const share = (percent: number) => (rate === null ? null : Math.round((rate * percent) / 100));
+  const ownerDecides =
+    !shift && over && !needsChecking && workedMinutes > 0 && workedMinutes < HALF_REST_DAY_MINUTES;
+  const halfDay = !shift && workedMinutes >= HALF_REST_DAY_MINUTES && workedMinutes < FULL_REST_DAY_MINUTES;
+  const nightPay = Math.round((nightMinutes * rules.nightPayPerHour) / 60);
   let fullPay: number | null;
   if (needsChecking) fullPay = null;
   else if (onLeave) fullPay = 0;
   else if (!over) fullPay = null;
   else if (shift ? entries.length : workedMinutes) {
-    const base = share(100 + holidayPercent + restPercent);
-    fullPay = base === null ? null : base + Math.round((nightMinutes * rules.nightPayPerHour) / 60);
+    const base = share((100 + holidayPercent + restPercent) * (halfDay ? 0.5 : 1));
+    fullPay = base === null ? null : base + nightPay;
   } else if (!shift && holiday?.type === 'regular' && rules.regularHolidayOffPercent && rate !== null) {
     // When someone left is not recorded, so for inactive staff this cannot be known.
     fullPay = input.active ? share(rules.regularHolidayOffPercent) : null;
@@ -184,14 +192,23 @@ function workOutDay(date: string, input: PayInput): PayDay {
     shortMinutes,
     offsetMinutes: 0,
     overtimeMinutes,
+    ownerDecides,
+    nightPay,
     fullPay,
     pay: null,
     flags: needsChecking ? ['NEEDS_CHECKING'] : [],
   };
 }
 
+/** The decision that was saved last for a date. */
+const latestOn = <T extends { id: number; date: string }>(date: string, decisions: T[]): T | undefined =>
+  decisions.filter((d) => d.date === date).sort((a, b) => b.id - a.id)[0];
+
+/** The most an owner can decide to pay for a rest day. Night pay is added to it, not part of it. */
+export const restDayLimit = (day: PayDay) => (day.fullPay === null ? null : day.fullPay - day.nightPay);
+
 export function workOutDays(input: PayInput): PayDay[] {
-  const { rules, decisions } = input;
+  const { rules, decisions, restDayDecisions } = input;
   const days = input.dates.map((date) => workOutDay(date, input));
 
   // Offsets: each short day in date order takes the earliest overtime left, from before or after it.
@@ -207,9 +224,18 @@ export function workOutDays(input: PayInput): PayDay[] {
   for (const day of days) {
     if (day.fullPay !== null && overtimeLeft.get(day)! >= rules.overtimeMinimum) day.fullPay += rules.overtimePay;
     day.pay = day.fullPay;
+    if (day.ownerDecides) {
+      const decision = latestOn(day.date, restDayDecisions);
+      const limit = restDayLimit(day);
+      // Decided for other worked minutes, or for more than the day can now pay: ask again.
+      if (!decision || decision.workedMinutes !== day.workedMinutes || (limit !== null && decision.pay > limit)) {
+        day.pay = null;
+        day.flags.push('REST_DAY_UNDECIDED');
+      } else if (limit !== null) day.pay = decision.pay + day.nightPay;
+    }
     const left = day.shortMinutes - day.offsetMinutes;
     if (!left) continue;
-    const decision = decisions.filter((d) => d.date === day.date).sort((a, b) => b.id - a.id)[0];
+    const decision = latestOn(day.date, decisions);
     // Decided for another amount of short time, or for more than the day now pays: ask again.
     if (!decision || decision.shortMinutes !== left || (day.fullPay !== null && decision.deduct > day.fullPay)) {
       day.pay = null;

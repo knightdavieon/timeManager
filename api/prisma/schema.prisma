@@ -31,6 +31,9 @@ model User {
   shortDecisions        ShortDecision[] @relation("shortDecisionStaff")
   decidedShortDecisions ShortDecision[] @relation("shortDecisionDecider")
 
+  restDayDecisions        RestDayDecision[] @relation("restDayDecisionStaff")
+  decidedRestDayDecisions RestDayDecision[] @relation("restDayDecisionDecider")
+
   @@map("users")
 }
 
@@ -286,4 +289,21 @@ model ShortDecision {
 
   @@index([staffId, date])
   @@map("short_decisions")
+}
+
+// What the owner pays for a rest day with less than half a day of work. The highest id per person and
+// date counts, and only while the day's worked minutes are still workedMinutes. Never change or delete rows.
+model RestDayDecision {
+  id            Int      @id @default(autoincrement())
+  staffId       String
+  staff         User     @relation("restDayDecisionStaff", fields: [staffId], references: [id])
+  date          String // Manila "YYYY-MM-DD"
+  workedMinutes Int // what was worked when it was decided
+  pay           Int // centavos, without night pay
+  decidedById   String
+  decidedBy     User     @relation("restDayDecisionDecider", fields: [decidedById], references: [id])
+  decidedAt     DateTime @default(now())
+
+  @@index([staffId, date])
+  @@map("rest_day_decisions")
 }
