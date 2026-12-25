@@ -22,6 +22,11 @@ model User {
   timeEntries  TimeEntry[]
   decisions    KioskPunch[]
 
+  corrections        CorrectionRequest[] @relation("correctionStaff")
+  decidedCorrections CorrectionRequest[] @relation("correctionDecider")
+  leaveRequests      LeaveRequest[]      @relation("leaveStaff")
+  decidedLeave       LeaveRequest[]      @relation("leaveDecider")
+
   @@map("users")
 }
 
@@ -150,4 +155,49 @@ model ShiftAlert {
 
   @@unique([shiftId, chatId])
   @@map("shift_alerts")
+}
+
+// Corrections asked for on the kiosk. The original values are copied here when the owner decides, so
+// the chain of requests with the same entryId is the history of that entry. Never delete rows.
+model CorrectionRequest {
+  id                 String    @id @default(cuid())
+  staffId            String
+  staff              User      @relation("correctionStaff", fields: [staffId], references: [id])
+  deviceId           String // the tablet it was sent from; not a relation, only for the record
+  date               String // Manila "YYYY-MM-DD"
+  clockIn            DateTime // as requested
+  clockOut           DateTime
+  reason             String
+  status             String    @default("open") // "open" | "approved" | "rejected"
+  createdAt          DateTime
+  decidedById        String?
+  decidedBy          User?     @relation("correctionDecider", fields: [decidedById], references: [id])
+  decidedAt          DateTime?
+  // Set by the decision. entryId is the entry changed or added (approved only). Not a relation.
+  entryId            String?
+  originalClockIn    DateTime? // null when there was no entry to change
+  originalClockOut   DateTime? // also null when that entry was still open
+  originalAutoClosed Boolean?
+
+  @@index([createdAt])
+  @@map("correction_requests")
+}
+
+// Unpaid leave asked for on the kiosk. Never delete rows.
+model LeaveRequest {
+  id          String    @id @default(cuid())
+  staffId     String
+  staff       User      @relation("leaveStaff", fields: [staffId], references: [id])
+  deviceId    String // the tablet it was sent from; not a relation, only for the record
+  fromDate    String // Manila "YYYY-MM-DD", both included
+  toDate      String
+  reason      String
+  status      String    @default("open") // "open" | "approved" | "rejected"
+  createdAt   DateTime
+  decidedById String?
+  decidedBy   User?     @relation("leaveDecider", fields: [decidedById], references: [id])
+  decidedAt   DateTime?
+
+  @@index([staffId, fromDate])
+  @@map("leave_requests")
 }

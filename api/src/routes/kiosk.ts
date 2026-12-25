@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { correctionSchema, fileCorrection } from '../corrections';
 import { prisma } from '../db';
+import { fileLeave, leaveSchema } from '../leave';
 import { requireDevice } from '../middleware/device';
 import { getPinKey } from '../pinKey';
 import { punch } from '../punch';
@@ -61,6 +63,22 @@ kioskRouter.post('/kiosk/punches/sync', async (req, res, next) => {
   try {
     const receivedAt = new Date(); // taken here, so waiting in the queue does not count
     res.json(await syncPunches(req.device!.id, syncSchema.parse(req.body), receivedAt));
+  } catch (err) {
+    next(err);
+  }
+});
+
+kioskRouter.post('/kiosk/corrections', async (req, res, next) => {
+  try {
+    res.status(201).json(await fileCorrection(req.device!.id, correctionSchema.parse(req.body)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+kioskRouter.post('/kiosk/leave', async (req, res, next) => {
+  try {
+    res.status(201).json(await fileLeave(req.device!.id, leaveSchema.parse(req.body)));
   } catch (err) {
     next(err);
   }

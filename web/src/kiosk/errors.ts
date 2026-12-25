@@ -9,6 +9,8 @@ const KIOSK_MESSAGES: Record<string, string> = {
   STAFF_INACTIVE: 'This staff account is not active. Please ask the owner for help.',
   DEVICE_NOT_PAIRED: 'This tablet is not paired. Ask the owner for a pairing code.',
   DEVICE_REVOKED: 'This tablet’s access was removed by the owner. Pair it again to keep using it.',
+  OUTSIDE_CUTOFF: 'That day is not in the current pay period, so it cannot be changed here. Please talk to the owner.',
+  VALIDATION_ERROR: 'Some details were not accepted. Check the dates, times and reason, then try again.',
   NETWORK_ERROR: NETWORK,
 };
 
