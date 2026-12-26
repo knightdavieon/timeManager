@@ -2,10 +2,12 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/db';
 import { hashPassword } from '../src/auth';
+import { resetLoginLimits } from '../src/loginLimits';
 
 export const app = createApp();
 
 export async function resetDb() {
+  resetLoginLimits();
   await prisma.restDayDecision.deleteMany();
   await prisma.shortDecision.deleteMany();
   await prisma.dailyRate.deleteMany();

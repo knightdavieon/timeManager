@@ -27,6 +27,7 @@ export function parseTelegram(token: string | undefined, chatIds: string | undef
 export const env = {
   jwtSecret: checkJwtSecret(process.env.JWT_SECRET, process.env.NODE_ENV),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '12h',
+  host: process.env.HOST?.trim() || '127.0.0.1',
   port: Number(process.env.PORT ?? 3000),
   telegram: parseTelegram(process.env.TELEGRAM_BOT_TOKEN, process.env.TELEGRAM_CHAT_IDS),
 };
