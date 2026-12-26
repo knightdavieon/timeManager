@@ -41,7 +41,7 @@ describe('login and role routing', () => {
     expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
-  it.each(['shifts', 'timesheet', 'staff', 'devices'])('staff cannot open /owner/%s', async (page) => {
+  it.each(['shifts', 'timesheet', 'staff', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
     tokenStore.set('mock-token-u-staff');
     renderAt(`/owner/${page}`);
     expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
@@ -59,6 +59,22 @@ describe('login and role routing', () => {
     renderAt('/login');
     await logIn(MOCK_CREDENTIALS.owner.email, 'wrong-password');
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.');
+    expect(tokenStore.get()).toBeNull();
+  });
+
+  it('says to try again later after too many wrong passwords', async () => {
+    const transport = createMockTransport({ delayMs: 0 });
+    const { email, password } = MOCK_CREDENTIALS.owner;
+    for (let i = 0; i < 5; i++) {
+      await transport({ method: 'POST', path: '/auth/login', body: { email, password: 'nope' } }).catch(() => undefined);
+    }
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <App transport={transport} />
+      </MemoryRouter>,
+    );
+    await logIn(email, password);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.');
     expect(tokenStore.get()).toBeNull();
   });
 

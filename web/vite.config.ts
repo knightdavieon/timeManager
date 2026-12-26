@@ -40,8 +40,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), kioskWorker()],
     server: {
       port: 5173,
-      // Only used in live mode: forwards /api to the backend.
-      proxy: { '/api': env.API_PROXY_TARGET || 'http://localhost:3000' },
+      // Only used in live mode: forwards /api to the backend. `vite preview` uses it too.
+      proxy: { '/api': env.API_PROXY_TARGET || 'http://127.0.0.1:3000' },
     },
     test: {
       environment: 'jsdom',

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApi } from './client';
 import { createMockTransport, MOCK_CREDENTIALS } from './mock';
 
@@ -60,5 +60,50 @@ describe('mock transport', () => {
     await expect(api.me()).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
     setToken((await api.login(email, 'brand-new-pass')).token);
     await expect(api.me()).resolves.toMatchObject({ email });
+  });
+});
+
+describe('mock login limits', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const { email, password } = MOCK_CREDENTIALS.owner;
+  const blocked = { status: 429, code: 'TOO_MANY_ATTEMPTS' };
+  const wrong = { status: 401, code: 'INVALID_CREDENTIALS' };
+
+  function start() {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T00:00:00Z') });
+    const { api } = setup();
+    const failFive = async (address: string = email) => {
+      for (let i = 0; i < 5; i++) await expect(api.login(address, 'nope')).rejects.toMatchObject(wrong);
+    };
+    const wait = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000);
+    return { api, failFive, wait };
+  }
+
+  it('refuses even the right password after 5 wrong ones, for 15 minutes', async () => {
+    const { api, failFive, wait } = start();
+    await failFive();
+    await expect(api.login(email.toUpperCase(), password)).rejects.toMatchObject(blocked);
+    await expect(api.login(MOCK_CREDENTIALS.staff.email, MOCK_CREDENTIALS.staff.password)).resolves.toBeDefined();
+    wait(15);
+    await expect(api.login(email, password)).resolves.toBeDefined();
+  });
+
+  it('refuses after 20 wrong passwords in an hour', async () => {
+    const { api, failFive, wait } = start();
+    for (let i = 0; i < 4; i++) {
+      if (i) wait(15);
+      await failFive();
+    }
+    wait(14);
+    await expect(api.login(email, password)).rejects.toMatchObject(blocked);
+    wait(1);
+    await expect(api.login(email, password)).resolves.toBeDefined();
+  });
+
+  it('treats unknown emails the same way', async () => {
+    const { api, failFive } = start();
+    await failFive('nobody@cafe.test');
+    await expect(api.login('nobody@cafe.test', 'nope')).rejects.toMatchObject(blocked);
   });
 });

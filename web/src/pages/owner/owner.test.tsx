@@ -487,3 +487,18 @@ describe('owner staff', () => {
     expect(screen.queryByRole('button', { name: 'Manage Olivia Owner' })).not.toBeInTheDocument();
   });
 });
+
+describe('change my password', () => {
+  it('opens from the menu and changes the owner password', async () => {
+    const { calls } = renderAs('u-owner', '/owner/shifts');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Change password' }));
+    await screen.findByRole('heading', { name: 'Change my password' });
+    await user.type(screen.getByLabelText('Current password'), 'owner1234');
+    await user.type(screen.getByLabelText('New password'), 'better-pass');
+    await user.type(screen.getByLabelText('Repeat new password'), 'better-pass');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Your password was changed.');
+    expect(calls('PUT', '/me/password')[0].body).toEqual({ currentPassword: 'owner1234', newPassword: 'better-pass' });
+  });
+});
