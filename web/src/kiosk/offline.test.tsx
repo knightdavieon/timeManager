@@ -179,7 +179,12 @@ describe('punching without a connection', () => {
     openKiosk((req) => (req.path === '/kiosk/punch' ? unreachable() : undefined));
     await makePunch();
     await screen.findByRole('heading', { name: /were you clocking in or out/ });
-    const giveUp = timers.mock.calls.filter(([, ms]) => ms === ASK_MS).at(-1)![0] as () => void;
+    // React shows the question first and starts its timer just after, so wait for the timer too.
+    const giveUp = await waitFor(() => {
+      const timer = timers.mock.calls.filter(([, ms]) => ms === ASK_MS).at(-1);
+      expect(timer).toBeDefined();
+      return timer![0] as () => void;
+    });
     act(() => giveUp());
     expect(await screen.findByText('Punch saved for the owner to check')).toBeInTheDocument();
     expect(screen.queryByText(/not saved/i)).not.toBeInTheDocument();
