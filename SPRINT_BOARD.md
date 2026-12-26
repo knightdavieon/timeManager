@@ -2,7 +2,10 @@
 Current batch: 12 (v1.0.1, security)
 
 ## To do
-- [ ] R1 (frontend) Redesign mockups: three cafe styles (owner go, v1.2)
+- [ ] F24 (frontend) Apply the chosen design
+- [ ] F25 (frontend) Grouped side menu
+- [ ] F26 (frontend) Owner dashboard
+- [ ] F27 (frontend) Print timesheets
 
 ## In progress
 ## Review

@@ -38,6 +38,12 @@ Open revision questions (pay):
 ## v1.2: front end redesign (mockups started)
 - Material Design 3 (with HIG basics for touch and clarity), cafe look. Mockups first.
 
+## v1.2 (owner go): new design, grouped menu, owner dashboard, printing timesheets
+## v1.3 (agreed, not started)
+- Manual database backup button: owners only, password asked again
+- Contract and NDA signing on the staff member's own phone, with drawn signature;
+  required before they can clock in; printing optional
+
 ## Release rules
 - Build only what the current milestone needs.
 - New ideas go to the backlog. Adding one to a milestone needs the owner's approval.
