@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ApiError, type Correction, type Leave, type StaffRequest, type TimeEntry } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { errorMessage } from '../../errorMessage';
 import { useAction, useLoad } from '../../hooks';
@@ -130,33 +131,21 @@ function RequestSection<T extends StaffRequest>({
   }
 
   const table = (rows: T[], shown: Column<T>[], decision: (request: T) => ReactNode) => (
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          {shown.map((c) => (
-            <th key={c.head}>{c.head}</th>
-          ))}
-          <th>Reason</th>
-          <th>Decision</th>
-        </tr>
-      </thead>
-      <tbody>
+    <DataTable heads={['Name', ...shown.map((c) => c.head), 'Reason', 'Decision']}>
         {rows.map((r) => (
-          <tr key={r.id}>
-            <td>
+          <tr role="row" key={r.id}>
+            <td role="cell">
               {r.staffName}
               <span className="entry-note muted">Sent {formatManilaDateTime(r.createdAt)}</span>
             </td>
             {shown.map((c) => (
-              <td key={c.head}>{c.cell(r, busy)}</td>
+              <td role="cell" key={c.head}>{c.cell(r, busy)}</td>
             ))}
-            <td className="request-text">{r.reason}</td>
-            <td>{decision(r)}</td>
+            <td role="cell" className="request-text">{r.reason}</td>
+            <td role="cell">{decision(r)}</td>
           </tr>
         ))}
-      </tbody>
-    </table>
+      </DataTable>
   );
 
   return (

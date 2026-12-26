@@ -55,11 +55,10 @@ export function SettingsPage() {
 
   return (
     <>
-      <h1>Settings</h1>
+      <h1>Logo</h1>
       <form className="card" aria-label="Logo" onSubmit={onSubmit} noValidate>
-        <h2>Logo</h2>
         <p className="muted">
-          Shown on the login page, the kiosk tablet and at the top of every page. A tablet that is already open shows a
+          Shown on the login page, the kiosk tablet and in the menu of every page. A tablet that is already open shows a
           new logo after its page is reloaded.
         </p>
         {logo.status === 'ready' && (

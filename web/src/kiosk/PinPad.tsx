@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '../components/Icon';
 
 const MIN_PIN = 4;
 const MAX_PIN = 6;
@@ -65,7 +66,7 @@ export function PinPad({ staffName, prompt, busy, error, onSubmit, onCancel, can
           disabled={busy || !pin}
           onClick={() => setPin((p) => p.slice(0, -1))}
         >
-          ⌫
+          <Icon name="back" size={28} />
         </button>
       </div>
       <div className="pin-actions">

@@ -85,7 +85,7 @@ describe('owner payroll', () => {
       ]),
     );
     const card = await ann();
-    expect(card.getByText(/Pay so far, not final: ₱1,234.50/)).toBeInTheDocument();
+    expect(card.getByText('Pay so far, not final').parentElement).toHaveTextContent('₱1,234.50');
     expect(card.getByText('2h 5m')).toBeInTheDocument();
     const row = (name: RegExp) => card.getByRole('row', { name });
     expect(row(/^Wed, Dec 2/)).toHaveTextContent(/10:00.*6:00.*Dec 3.*7h 30m.*1h 0m.*0h 30m.*Pending.*Short time not decided/);

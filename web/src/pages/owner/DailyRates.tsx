@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { User } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useAction, useLoad } from '../../hooks';
 import { formatPesos, parsePesos } from '../../money';
@@ -51,22 +52,14 @@ function PersonRates({ person }: { person: User }) {
       {rates.loading && !rates.data && <p className="muted">Loading rates…</p>}
       {rates.data?.length === 0 && <p className="notice">{person.name} has no daily rate yet.</p>}
       {newestFirst.length > 0 && (
-        <table aria-label={`Daily rates for ${person.name}`}>
-          <thead>
-            <tr>
-              <th>From</th>
-              <th>Daily rate</th>
-            </tr>
-          </thead>
-          <tbody>
+        <DataTable label={`Daily rates for ${person.name}`} heads={['From', 'Daily rate']}>
             {newestFirst.map((r, i) => (
-              <tr key={i}>
-                <td>{formatDayWithYear(r.effectiveFrom)}</td>
-                <td className="pay-amount">{formatPesos(r.dailyRate)}</td>
+              <tr role="row" key={i}>
+                <td role="cell">{formatDayWithYear(r.effectiveFrom)}</td>
+                <td role="cell" className="pay-amount">{formatPesos(r.dailyRate)}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+          </DataTable>
       )}
       {/* Enter must not skip the confirmation, so the form itself never submits. */}
       <form aria-label="New daily rate" onSubmit={(e) => e.preventDefault()} noValidate>

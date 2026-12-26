@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, type Api, type KioskStaff, type PunchAction, type PunchResult, type SavedAction, type WhoIsIn } from '../api';
 import { Brand } from '../branding/Logo';
+import { Icon } from '../components/Icon';
 import { formatManilaDateTime } from '../time';
 import { isDeviceError, kioskErrorMessage, wasRejected } from './errors';
 import { KioskClock } from './KioskClock';
@@ -297,12 +298,14 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
 
   return (
     <div className="kiosk">
-      <header className="kiosk-brand">
-        <Brand />
-        <KioskClock />
-      </header>
-      <SyncStatus link={link} canSave={canSave} storageRefused={storageRefused} />
-      <div>
+      <div className="board">
+        <header className="kiosk-brand">
+          <Brand />
+          <KioskClock />
+        </header>
+        <SyncStatus link={link} canSave={canSave} storageRefused={storageRefused} />
+      </div>
+      <div className="kiosk-step">
         {step.view === 'names' && (
           <section className="card">
             <div className="section-head">
@@ -413,6 +416,9 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
 
         {step.view === 'result' && (
           <section className={`card punch-result punch-${step.result.action}`}>
+            <span className="mark">
+              <Icon name="check" size={48} />
+            </span>
             <div role="status">
               <h1>{step.result.staffName}</h1>
               <p className="punch-action">{step.result.action === 'in' ? 'Clocked in' : 'Clocked out'}</p>
@@ -432,6 +438,9 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
 
         {step.view === 'saved' && (
           <section className="card punch-result punch-saved">
+            <span className="mark">
+              <Icon name="clock" size={48} />
+            </span>
             <div role="status">
               <h1>{step.staff.name}</h1>
               <p className="punch-action">
@@ -453,7 +462,7 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
         )}
       </div>
 
-      <section className="card" aria-labelledby="who-is-in">
+      <section className="board who-board" aria-labelledby="who-is-in">
         <div className="section-head">
           <h2 id="who-is-in">Who is in</h2>
           <button type="button" disabled={whoIsIn.loading} onClick={() => void whoIsIn.refresh()}>

@@ -38,7 +38,7 @@ export function MyHoursPage() {
         )}
         <p className="muted">Clock in and out on the cafe kiosk tablet. If something looks wrong, tell the owner.</p>
       </section>
-      <div className="fields">
+      <div className="fields filters">
         <DateRangeInputs value={range} onChange={setRange} />
         <button
           type="button"

@@ -18,18 +18,30 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+const LIGHT = ['surface', 'surface-low', 'surface-high'];
 const TEXT: [string, string][] = [
-  ...['bg', 'surface', 'soft', 'primary', 'primary-hover', 'warn-bg', 'info-bg'].map((b): [string, string] => ['text', b]),
-  ...['bg', 'surface', 'soft'].flatMap((b): [string, string][] => [
-    ['muted', b],
-    ['danger', b],
-    ['success', b],
+  ...LIGHT.flatMap((b): [string, string][] => [
+    ['on-surface', b],
+    ['on-variant', b],
+    ['primary', b],
+    ['error', b],
   ]),
+  ['on-primary', 'primary'],
+  ['on-secondary-c', 'secondary-c'],
+  ['on-tertiary-c', 'tertiary-c'],
+  ['on-error-c', 'error-c'],
+  ['on-warn-c', 'warn-c'],
+  ['on-board', 'board'],
+  ['on-board-2', 'board'],
 ];
-const OUTLINES: [string, string][] = ['bg', 'surface', 'soft'].flatMap((b): [string, string][] => [
-  ['field-line', b],
-  ['accent', b],
-]);
+const OUTLINES: [string, string][] = [
+  ...LIGHT.flatMap((b): [string, string][] => [
+    ['outline', b],
+    ['primary', b],
+  ]),
+  ['board-line', 'board'],
+  ['board-focus', 'board'],
+];
 
 describe('TimeManager look', () => {
   it.each(TEXT)('%s text on %s meets WCAG AA (4.5:1)', (fg, bg) => {
@@ -41,7 +53,20 @@ describe('TimeManager look', () => {
   });
 
   it('keeps every colour in the palette, so the checks above cover them', () => {
-    expect(css.slice(css.indexOf('}')).match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();
+    // The black and clear in a mask only cut a shape.
+    const rules = css.slice(css.indexOf('}')).replace(/(?:-webkit-)?mask:[^;]*;/g, '');
+    expect(rules.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();
+  });
+
+  it('asks for nothing outside the app, so the kiosk looks the same offline', () => {
+    expect(css).not.toMatch(/@import|url\(/);
+  });
+
+  it('hides the menu and controls on paper, and keeps the phone layout off it', () => {
+    const print = css.slice(css.indexOf('@media print'));
+    expect(print).toMatch(/\.side, \.skip, \.no-print \{ display: none !important; \}/);
+    // A sheet of paper is as narrow as a phone rule, so those rules must be for screens only.
+    expect(css.match(/@media \((?:min|max)-width/g)).toBeNull();
   });
 
   it('names the browser tab TimeManager', () => {

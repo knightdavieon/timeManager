@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { User } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useLoad } from '../../hooks';
 import { AddStaffForm } from './AddStaffForm';
@@ -59,22 +60,13 @@ export function StaffPage() {
         )}
         {staff.loading && !staff.data && <p className="muted">Loading staff…</p>}
         {staff.data && (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
+          <DataTable heads={['Name', 'Email', 'Status', 'Action']}>
               {staff.data.map((s: User) => (
-                <tr key={s.id}>
-                  <td>{s.name}</td>
-                  <td>{s.email}</td>
-                  <td>{s.active ? 'Active' : 'Inactive'}</td>
-                  <td>
+                <tr role="row" key={s.id}>
+                  <td role="cell">{s.name}</td>
+                  <td role="cell">{s.email}</td>
+                  <td role="cell">{s.active ? 'Active' : 'Inactive'}</td>
+                  <td role="cell">
                     {s.role === 'owner' ? (
                       <span className="badge">Owner</span>
                     ) : (
@@ -85,8 +77,7 @@ export function StaffPage() {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+            </DataTable>
         )}
       </section>
     </>

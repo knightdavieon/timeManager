@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { ApiError, type PayrollDay, type PayrollPerson } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { cutoffFor, nextCutoff, previousCutoff, type Cutoff } from '../../cutoff';
 import { errorMessage } from '../../errorMessage';
@@ -49,6 +50,8 @@ function payText(d: PayrollDay): string {
   return d.pay === null ? '—' : formatPesos(d.pay);
 }
 
+const DAY_HEADS = ['Date', 'Shift', 'Recorded', 'Worked', 'Short', 'Offset', 'Overtime', 'Pay'];
+
 function DayRow({ day: d, name, busy, onDecide }: {
   day: PayrollDay;
   name: string;
@@ -56,13 +59,13 @@ function DayRow({ day: d, name, busy, onDecide }: {
   onDecide: (decision: Decision) => void;
 }) {
   return (
-    <tr>
-      <td>
+    <tr role="row">
+      <td role="cell">
         {formatDay(d.date)}
         {d.holiday && <span className="entry-note muted">{holidayText(d.holiday)}</span>}
       </td>
-      <td>{d.shift ? formatSpan(d.shift.start, d.shift.end) : 'Rest day'}</td>
-      <td>
+      <td role="cell">{d.shift ? formatSpan(d.shift.start, d.shift.end) : 'Rest day'}</td>
+      <td role="cell">
         {d.entries.length === 0 && 'No record'}
         {d.entries.map((e) => (
           <span key={e.id} className="entry-note">
@@ -71,11 +74,11 @@ function DayRow({ day: d, name, busy, onDecide }: {
           </span>
         ))}
       </td>
-      <td>{formatMinutes(d.workedMinutes)}</td>
-      <td>{formatMinutes(d.shortMinutes)}</td>
-      <td>{formatMinutes(d.offsetMinutes)}</td>
-      <td>{formatMinutes(d.overtimeMinutes)}</td>
-      <td>
+      <td role="cell">{formatMinutes(d.workedMinutes)}</td>
+      <td role="cell">{formatMinutes(d.shortMinutes)}</td>
+      <td role="cell">{formatMinutes(d.offsetMinutes)}</td>
+      <td role="cell">{formatMinutes(d.overtimeMinutes)}</td>
+      <td role="cell">
         <strong className="pay-amount">{payText(d)}</strong>
         {d.leave && <span className="entry-note">Approved leave, unpaid</span>}
         {needsChecking(d) && (
@@ -138,65 +141,51 @@ function PersonReport({ person, busy, onDecide }: {
     ['Special holiday', totals.specialHolidayMinutes],
   ];
 
+  const waiting = days.filter((d) => d.flags.length > 0);
+  const settled = days.filter((d) => d.flags.length === 0);
+
+  const dayTable = (label: string, rows: PayrollDay[]) => (
+    <DataTable label={label} heads={DAY_HEADS}>
+      {rows.map((d) => (
+        <DayRow key={d.date} day={d} name={name} busy={busy} onDecide={(decision) => onDecide(d.date, decision)} />
+      ))}
+    </DataTable>
+  );
+
   return (
-    <section className="card" aria-label={name}>
-      <div className="section-head">
-        <h2>{name}</h2>
-        <strong>
-          {pending || noPay ? 'Pay so far, not final: ' : 'Total pay: '}
-          {totals.pay === null ? 'pending' : formatPesos(totals.pay)}
-        </strong>
-      </div>
+    <section className="slip" aria-label={name}>
+      <h2>{name}</h2>
+      <dl className="lines" aria-label={`Total hours for ${name}`}>
+        {hours.map(([label, minutes]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{formatMinutes(minutes)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="slip-total">
+        <span>{pending || noPay ? 'Pay so far, not final' : 'Total pay'}</span>{' '}
+        <strong className="pay">{totals.pay === null ? 'pending' : formatPesos(totals.pay)}</strong>
+      </p>
       {pending && <p className="notice">Some days are pending. The total is not final until they are settled.</p>}
       {noPay && (
         <p className="notice">Some worked days have no pay amount. Check the daily rate for {name} in Pay settings.</p>
       )}
-      <table aria-label={`Total hours for ${name}`}>
-        <thead>
-          <tr>
-            {hours.map(([label]) => (
-              <th key={label}>{label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            {hours.map(([label, minutes]) => (
-              <td key={label}>{formatMinutes(minutes)}</td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-      {days.length === 0 ? (
-        <p className="muted">No days to show in this cutoff.</p>
-      ) : (
-        <details open>
-          <summary>Days ({days.length})</summary>
-          <table aria-label={`Days for ${name}`}>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Shift</th>
-                <th>Recorded</th>
-                <th>Worked</th>
-                <th>Short</th>
-                <th>Offset</th>
-                <th>Overtime</th>
-                <th>Pay</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.map((d) => (
-                <DayRow
-                  key={d.date}
-                  day={d}
-                  name={name}
-                  busy={busy}
-                  onDecide={(decision) => onDecide(d.date, decision)}
-                />
-              ))}
-            </tbody>
-          </table>
+      {days.length === 0 && <p className="muted">No days to show in this cutoff.</p>}
+      {waiting.length > 0 && (
+        <>
+          <h3>
+            {waiting.length} {waiting.length === 1 ? 'day' : 'days'} waiting for you
+          </h3>
+          {dayTable(`Days waiting for ${name}`, waiting)}
+        </>
+      )}
+      {settled.length > 0 && (
+        <details>
+          <summary>
+            {waiting.length > 0 ? 'Other days' : 'Days'} ({settled.length})
+          </summary>
+          {dayTable(`Days for ${name}`, settled)}
         </details>
       )}
     </section>
@@ -270,9 +259,11 @@ function CutoffReport({ from, to }: Cutoff) {
       {done && <p role="status">{done}</p>}
       {report.loading && !report.data && <p className="muted">Loading payroll…</p>}
       {staff?.length === 0 && <p className="muted">No staff in this cutoff.</p>}
-      {staff?.map((p) => (
-        <PersonReport key={p.staffId} person={p} busy={busy} onDecide={(date, decision) => decide(p, date, decision)} />
-      ))}
+      <div className="slips">
+        {staff?.map((p) => (
+          <PersonReport key={p.staffId} person={p} busy={busy} onDecide={(date, decision) => decide(p, date, decision)} />
+        ))}
+      </div>
     </>
   );
 }
@@ -293,7 +284,7 @@ function CutoffPicker({ cutoffDay }: { cutoffDay: number }) {
       <h2>
         {formatDayWithYear(cutoff.from)} to {formatDayWithYear(cutoff.to)}
       </h2>
-      <form className="fields" aria-label="Choose a cutoff" onSubmit={goTo} noValidate>
+      <form className="fields filters" aria-label="Choose a cutoff" onSubmit={goTo} noValidate>
         <button type="button" onClick={() => setCutoff(previousCutoff(cutoff, cutoffDay))}>
           Previous cutoff
         </button>

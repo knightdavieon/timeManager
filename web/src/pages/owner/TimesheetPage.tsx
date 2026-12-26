@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { DateRangeInputs, DateRangeNote, rangeProblem, thisWeek } from '../../components/DateRange';
 import { EntriesTable } from '../../components/EntriesTable';
 import { ErrorText } from '../../components/ErrorText';
+import { Icon } from '../../components/Icon';
 import { useLoad } from '../../hooks';
 import { dayRange, formatMinutes } from '../../time';
 import { StaffFilter } from './StaffFilter';
@@ -23,8 +25,14 @@ export function TimesheetPage() {
 
   return (
     <>
-      <h1>Timesheet</h1>
-      <div className="fields">
+      <div className="section-head">
+        <h1>Timesheet</h1>
+        <Link className="btn" to="/owner/timesheet/print">
+          <Icon name="print" size={20} />
+          Print timesheets
+        </Link>
+      </div>
+      <div className="fields filters">
         <DateRangeInputs value={range} onChange={setRange} />
         <StaffFilter staff={staff.data} value={staffId} onChange={setStaffId} />
         <button type="button" disabled={sheet.loading} onClick={() => void sheet.reload()}>
@@ -37,8 +45,8 @@ export function TimesheetPage() {
       {!problem && sheet.data?.length === 0 && <p className="muted">No time entries for these dates.</p>}
       {!problem &&
         sheet.data?.map((row) => (
-          <section key={row.staffId} className="card" aria-label={row.name}>
-            <div className="section-head">
+          <section key={row.staffId} className="sheet" aria-label={row.name}>
+            <div className="sheet-head">
               <h2>{row.name}</h2>
               <strong>
                 Total in these dates: {formatMinutes(row.totalMinutes)} ({row.totalMinutes} minutes)
