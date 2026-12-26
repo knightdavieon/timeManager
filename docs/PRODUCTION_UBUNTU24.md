@@ -14,12 +14,154 @@ No Docker is needed. A Docker image does not exist yet.
 
 ## Before you start
 
-- **Use a server that the AI agents do not work on.** Production holds real pay data.
+- **A separate server is best for real pay data.** If you must share the one the AI agents
+  work on, first read [Running on the same server as the AI agents](#running-on-the-same-server-as-the-ai-agents).
 - Ubuntu 24.04, and a user with `sudo`.
 - A domain or subdomain (below: `time.yourcafe.com`) with an **A record** pointing to the VPS IP.
 - A release you have tested and tagged (below: `v1.0.0`).
 
 Replace `time.yourcafe.com` everywhere with your own.
+
+## Running on the same server as the AI agents
+
+Follow these **together with** the numbered steps. Where they differ, this section wins.
+
+### a. Use the admin user
+
+Run every `sudo` step as the `ubuntu` admin user, never as `agent`. Then check:
+
+```bash
+id agent
+sudo -l -U agent
+```
+
+The groups must **not** include `sudo`, `docker` or `adm` (or `lxd`, which also gives full
+control). The second command must say `agent` is not allowed to run sudo. If either check
+fails, stop and fix it first.
+
+### b. Prove the lock works
+
+After step 6, when the database exists:
+
+```bash
+sudo -u agent cat /var/lib/timemanager/prod.db
+sudo -u agent cat /opt/timemanager/app/api/.env
+sudo -u agent ls /var/backups/timemanager
+```
+
+All three must say **Permission denied**. "No such file" is not a pass.
+
+### c. Avoid a port clash
+
+A test copy of the app may already use port 3000. Check with `sudo ss -ltnp`. Either stop the
+test backend first, or (better, as tests can start again) give production port 3100:
+
+- in step 5, set `PORT=3100` in the API `.env`
+- in the Caddyfile, use `reverse_proxy localhost:3100`
+- use `localhost:3100` in the health check in step 7
+
+If Caddy already serves other sites, **add** the `time.yourcafe.com` block. Do not replace the file.
+
+### d. Firewall
+
+Check what is there before changing anything:
+
+```bash
+sudo ufw status
+```
+
+If it is active, only add ports 80 and 443. Skip the other `ufw` commands in step 1:
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+Port 3000 (or 3100) must **not** be listed. If the firewall is inactive, stop: turning it on
+affects everything on the server, so allow your SSH port first and check what else needs access.
+
+Before step 2, run `node -v` and `which node`. Installing Node changes it for the agents too.
+If `/usr/bin/node` is already version 24, skip the Node install.
+
+### e. Limit resources
+
+Add these lines under `[Service]` in step 7:
+
+```ini
+CPUWeight=200
+MemoryHigh=512M
+```
+
+`CPUWeight` gives the app priority when the CPU is busy. `MemoryHigh` slows the app down if it
+goes above that amount.
+
+Cap the agent user (check your server size first with `free -h` and `nproc`):
+
+```bash
+sudo systemctl set-property user-$(id -u agent).slice MemoryMax=4G CPUQuota=150%
+```
+
+The example suits about 8 GB of memory and 4 CPUs; use less on a smaller server. `150%` means
+one and a half CPUs. Agent programs are stopped if they exceed `MemoryMax`.
+
+The cap only covers programs inside that user's slice. While the agents are running, check:
+
+```bash
+for p in $(pgrep -u agent); do cat /proc/$p/cgroup; done | sort | uniq -c
+```
+
+Every line should contain `user-<number>.slice`. A line under `system.slice` is not capped:
+put the same two limits on that service too.
+
+### f. Practice run first
+
+**Do not enter real staff or pay data until step b passes** (and see h).
+
+1. Point a throwaway subdomain (for example `practice.yourcafe.com`) at the server.
+2. Follow all the steps with it, using made-up names, passwords and rates. Run step b.
+3. Wipe the practice data. **These commands delete for good**, so use them only now, before
+   any real data exists:
+
+   ```bash
+   sudo systemctl stop timemanager
+   sudo rm -i /var/lib/timemanager/prod.db*
+   sudo sh -c 'rm -i /var/backups/timemanager/prod-*.db'
+   ```
+
+4. On the tablet or phone, clear the site data for the practice address and remove its app icon.
+5. Make a new `JWT_SECRET`, set the `SEED_OWNER_*` lines to the real owner, then repeat the
+   database and owner commands from step 6.
+6. Change the Caddyfile to the real domain, reload Caddy, remove the practice DNS record,
+   and run step b again.
+
+### g. Weekly copy to your computer
+
+A backup on the same server is not enough. To automate this, use
+[10a](#10a-automatic-copy-to-your-own-computer) instead. By hand, once a week, on the server (as `ubuntu`):
+
+```bash
+sudo sh -c 'install -o ubuntu -g ubuntu -m 600 "$(ls -1t /var/backups/timemanager/prod-*.db | head -1)" /home/ubuntu/timemanager-backup.db'
+```
+
+On your own computer (put today's date in the name):
+
+```bash
+scp ubuntu@YOUR_SERVER_IP:timemanager-backup.db timemanager-2027-01-01.db
+```
+
+Check that the file arrived and is not empty, then on the server:
+
+```bash
+rm /home/ubuntu/timemanager-backup.db
+```
+
+### h. Known gaps
+
+- Owner logins are **not rate-limited**: someone can keep guessing passwords.
+- The API **listens on all interfaces**. The firewall blocks outside access, but programs on
+  the same server, including the agents, can still reach it.
+
+**Real pay data should wait until both are fixed.**
 
 ## 1. Server basics
 
@@ -241,6 +383,149 @@ sudo ls -lh /var/backups/timemanager
 **Also copy backups off the server** (for example, download one each week). They
 contain pay data and the tablet key, so keep them private. They are not deleted
 automatically; check the disk now and then with `df -h`.
+
+## 10a. Automatic copy to your own computer
+
+Your computer downloads a copy **once per boot**, about an hour after you sign in. There is no
+fixed time. It is **one way only**: the app always uses the database on the
+server, and changes made to the copy are never sent back. Waking from sleep does not count as a boot. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
+
+### On the server (as `ubuntu`)
+
+Make a user that only hands out the backup:
+
+```bash
+sudo adduser --disabled-password --gecos "" tmbackup
+sudo chmod 700 /home/tmbackup
+```
+
+Make a fresh copy every hour. Run `sudo nano /etc/cron.hourly/timemanager-latest` and add:
+
+```bash
+#!/bin/sh
+set -e
+umask 077
+f=/var/backups/timemanager/latest.db
+sqlite3 /var/lib/timemanager/prod.db ".backup '$f'"
+install -o tmbackup -g tmbackup -m 600 "$f" /home/tmbackup/latest.db
+```
+
+```bash
+sudo chmod 755 /etc/cron.hourly/timemanager-latest
+sudo /etc/cron.hourly/timemanager-latest
+```
+
+### On your computer: make a key
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/timemanager_backup -N ""
+cat ~/.ssh/timemanager_backup.pub
+```
+
+On Windows (Command Prompt), use `%USERPROFILE%\.ssh\timemanager_backup`, and `type` instead of `cat`.
+
+### On the server: allow that key to do one thing
+
+```bash
+sudo install -d -o tmbackup -g tmbackup -m 700 /home/tmbackup/.ssh
+sudo nano /home/tmbackup/.ssh/authorized_keys
+```
+
+Put this on **one line**, ending with the `.pub` text from your computer:
+
+```
+restrict,command="cat /home/tmbackup/latest.db" ssh-ed25519 AAAA... your-computer
+```
+
+```bash
+sudo chown tmbackup:tmbackup /home/tmbackup/.ssh/authorized_keys
+sudo chmod 600 /home/tmbackup/.ssh/authorized_keys
+```
+
+This key can only download that file. It cannot open a shell.
+
+### On your computer: download once after it starts
+
+**Mac or Linux.** Save as `~/timemanager-pull.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+umask 077
+d="$HOME/timemanager-backups"
+mkdir -p "$d"
+ssh -i "$HOME/.ssh/timemanager_backup" tmbackup@YOUR_SERVER_IP > "$d/download.tmp"
+sqlite3 "$d/download.tmp" 'PRAGMA integrity_check;' | grep -qx ok
+mv "$d/download.tmp" "$d/timemanager-$(date +%F).db"
+```
+
+Run `sh ~/timemanager-pull.sh` once by hand and answer `yes` to trust the server.
+
+**On a Mac**, save this as `~/Library/LaunchAgents/com.timemanager.backup.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.timemanager.backup</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/sh</string><string>-c</string><string>sleep 3600; /bin/sh "$HOME/timemanager-pull.sh"</string></array>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+```
+
+Start it once with `launchctl load ~/Library/LaunchAgents/com.timemanager.backup.plist`. After that
+it starts by itself each time you log in, waits one hour, and runs once. (The command above also
+starts that one-hour wait now.)
+
+**On Linux**, install `sqlite3`, run `crontab -e` and add:
+
+```
+@reboot sleep 3600; /bin/sh "$HOME/timemanager-pull.sh"
+```
+
+**Windows.** Save as `%USERPROFILE%\timemanager-pull.cmd`:
+
+```bat
+@echo off
+set D=%USERPROFILE%\timemanager-backups
+if not exist "%D%" mkdir "%D%"
+ssh -i "%USERPROFILE%\.ssh\timemanager_backup" tmbackup@YOUR_SERVER_IP > "%D%\download.tmp" || exit /b 1
+findstr /m /c:"SQLite format 3" "%D%\download.tmp" >nul || exit /b 1
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set T=%%i
+move /y "%D%\download.tmp" "%D%\timemanager-%T%.db"
+```
+
+Run it once by hand and answer `yes`. Then open Command Prompt **as administrator** and run:
+
+```bat
+schtasks /Create /SC ONLOGON /DELAY 0060:00 /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
+```
+
+It runs once, one hour after you sign in. On a laptop, open **Task Scheduler**, the task's
+**Properties > Conditions**, and untick "Start the task only if the computer is on AC power".
+
+Each day with a boot keeps one file. If a download fails (for example, no internet), it tries again only
+at the next boot, so check the folder once a week for a recent file.
+
+### Restoring from your copy
+
+**This replaces the live database. Anything recorded after that copy is lost.** On your computer:
+
+```bash
+scp timemanager-backups/timemanager-YYYY-MM-DD.db ubuntu@YOUR_SERVER_IP:restore.db
+```
+
+On the server. The current database is moved aside, not deleted:
+
+```bash
+sudo systemctl stop timemanager
+sudo sh -c 'd=/var/backups/timemanager/before-restore-$(date +%F-%H%M); mkdir "$d" && mv /var/lib/timemanager/prod.db* "$d"/'
+sudo install -o timemanager -g timemanager -m 640 /home/ubuntu/restore.db /var/lib/timemanager/prod.db
+sudo systemctl start timemanager
+```
 
 ## 11. Telegram alerts (optional)
 
