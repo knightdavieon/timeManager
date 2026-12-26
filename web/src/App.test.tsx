@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
@@ -30,8 +30,32 @@ describe('login and role routing', () => {
   it('owner lands on the owner dashboard', async () => {
     renderAt('/');
     await logIn(MOCK_CREDENTIALS.owner.email, MOCK_CREDENTIALS.owner.password);
-    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Timesheet' })).toBeInTheDocument();
+  });
+
+  it('groups the owner menu, and opens and closes it on a phone', async () => {
+    tokenStore.set('mock-token-u-owner');
+    renderAt('/owner');
+    const user = userEvent.setup();
+    const menu = await screen.findByRole('button', { name: 'Menu' });
+    const groups = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('group');
+    expect(
+      groups.map((g) => [g.getAttribute('aria-label'), ...within(g).getAllByRole('link').map((l) => l.textContent)]),
+    ).toEqual([
+      ['Overview', 'Dashboard'],
+      ['Time', 'Timesheet', 'Punch issues', 'Requests'],
+      ['Schedule', 'Shifts', 'Bulk'],
+      ['Pay', 'Payroll', 'Pay settings'],
+      ['Team', 'Staff'],
+      ['Settings', 'Devices', 'Logo', 'Change password'],
+    ]);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menu);
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('link', { name: 'Shifts' }));
+    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('staff lands on staff home', async () => {
@@ -41,7 +65,7 @@ describe('login and role routing', () => {
     expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
-  it.each(['shifts', 'timesheet', 'staff', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
+  it.each(['dashboard', 'shifts', 'timesheet', 'timesheet/print', 'staff', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
     tokenStore.set('mock-token-u-staff');
     renderAt(`/owner/${page}`);
     expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
@@ -51,7 +75,7 @@ describe('login and role routing', () => {
   it.each(['shifts', 'hours', 'password'])('owners are sent away from /staff/%s', async (page) => {
     tokenStore.set('mock-token-u-owner');
     renderAt(`/staff/${page}`);
-    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'My hours' })).not.toBeInTheDocument();
   });
 
@@ -87,7 +111,7 @@ describe('login and role routing', () => {
   it('restores a saved session and logs out', async () => {
     tokenStore.set('mock-token-u-owner');
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: 'Shifts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Log out' }));
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument();
     expect(tokenStore.get()).toBeNull();

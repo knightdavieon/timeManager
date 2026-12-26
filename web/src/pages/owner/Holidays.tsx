@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react';
 import type { Holiday, HolidayInput } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useAction, useLoad } from '../../hooks';
 import { formatDay, manilaDay } from '../../time';
@@ -35,22 +36,13 @@ function HolidayList({ year, onRemoved }: { year: string; onRemoved: (holiday: H
       {holidays.loading && !holidays.data && <p className="muted">Loading holidays…</p>}
       {holidays.data?.length === 0 && <p className="muted">No holidays for {year}.</p>}
       {sorted.length > 0 && (
-        <table aria-label={`Holidays in ${year}`}>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
+        <DataTable label={`Holidays in ${year}`} heads={['Date', 'Name', 'Type', 'Action']}>
             {sorted.map((h) => (
-              <tr key={h.id}>
-                <td>{formatDay(h.date)}</td>
-                <td>{h.name}</td>
-                <td>{TYPE_TEXT[h.type] ?? h.type}</td>
-                <td>
+              <tr role="row" key={h.id}>
+                <td role="cell">{formatDay(h.date)}</td>
+                <td role="cell">{h.name}</td>
+                <td role="cell">{TYPE_TEXT[h.type] ?? h.type}</td>
+                <td role="cell">
                   <ConfirmAction
                     label={`Delete ${h.name}`}
                     question={`Delete ${h.name} on ${formatDay(h.date)}? Pay for that day can change.`}
@@ -61,8 +53,7 @@ function HolidayList({ year, onRemoved }: { year: string; onRemoved: (holiday: H
                 </td>
               </tr>
             ))}
-          </tbody>
-        </table>
+          </DataTable>
       )}
     </>
   );

@@ -6,11 +6,13 @@ import { LogoProvider } from './branding/Logo';
 import { KioskPage } from './kiosk/KioskPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { LoginPage } from './pages/LoginPage';
-import { Layout, type NavItem } from './pages/Layout';
+import { Layout, type NavGroup } from './pages/Layout';
 import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
+import { DashboardPage } from './pages/owner/DashboardPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
 import { PayrollPage } from './pages/owner/PayrollPage';
 import { PaySettingsPage } from './pages/owner/PaySettingsPage';
+import { PrintTimesheetsPage } from './pages/owner/PrintTimesheetsPage';
 import { PunchIssuesPage } from './pages/owner/PunchIssuesPage';
 import { RequestsPage } from './pages/owner/RequestsPage';
 import { SettingsPage } from './pages/owner/SettingsPage';
@@ -20,24 +22,49 @@ import { TimesheetPage } from './pages/owner/TimesheetPage';
 import { MyHoursPage } from './pages/staff/MyHoursPage';
 import { MyShiftsPage } from './pages/staff/MyShiftsPage';
 
-const OWNER_NAV: NavItem[] = [
-  { to: '/owner/shifts', label: 'Shifts' },
-  { to: '/owner/bulk-shifts', label: 'Bulk shifts' },
-  { to: '/owner/timesheet', label: 'Timesheet' },
-  { to: '/owner/punch-issues', label: 'Punch issues' },
-  { to: '/owner/requests', label: 'Requests' },
-  { to: '/owner/payroll', label: 'Payroll' },
-  { to: '/owner/pay-settings', label: 'Pay settings' },
-  { to: '/owner/staff', label: 'Staff' },
-  { to: '/owner/devices', label: 'Devices' },
-  { to: '/owner/settings', label: 'Settings' },
-  { to: '/owner/password', label: 'Change password' },
+const OWNER_NAV: NavGroup[] = [
+  { title: 'Overview', items: [{ to: '/owner/dashboard', label: 'Dashboard', icon: 'home' }] },
+  {
+    title: 'Time',
+    items: [
+      { to: '/owner/timesheet', label: 'Timesheet', icon: 'sheet' },
+      { to: '/owner/punch-issues', label: 'Punch issues', icon: 'warn' },
+      { to: '/owner/requests', label: 'Requests', icon: 'inbox' },
+    ],
+  },
+  {
+    title: 'Schedule',
+    items: [
+      { to: '/owner/shifts', label: 'Shifts', icon: 'calendar' },
+      { to: '/owner/bulk-shifts', label: 'Bulk', icon: 'copy' },
+    ],
+  },
+  {
+    title: 'Pay',
+    items: [
+      { to: '/owner/payroll', label: 'Payroll', icon: 'pay' },
+      { to: '/owner/pay-settings', label: 'Pay settings', icon: 'rate' },
+    ],
+  },
+  { title: 'Team', items: [{ to: '/owner/staff', label: 'Staff', icon: 'people' }] },
+  {
+    title: 'Settings',
+    items: [
+      { to: '/owner/devices', label: 'Devices', icon: 'tablet' },
+      { to: '/owner/settings', label: 'Logo', icon: 'image' },
+      { to: '/owner/password', label: 'Change password', icon: 'key' },
+    ],
+  },
 ];
 
-const STAFF_NAV: NavItem[] = [
-  { to: '/staff/shifts', label: 'My shifts' },
-  { to: '/staff/hours', label: 'My hours' },
-  { to: '/staff/password', label: 'Change password' },
+const STAFF_NAV: NavGroup[] = [
+  {
+    items: [
+      { to: '/staff/shifts', label: 'My shifts', icon: 'calendar' },
+      { to: '/staff/hours', label: 'My hours', icon: 'clock' },
+      { to: '/staff/password', label: 'Change password', icon: 'key' },
+    ],
+  },
 ];
 
 function HomeRedirect() {
@@ -58,9 +85,11 @@ export function AppRoutes() {
           </RequireRole>
         }
       >
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route path="shifts" element={<ShiftsPage />} />
         <Route path="bulk-shifts" element={<BulkShiftsPage />} />
         <Route path="timesheet" element={<TimesheetPage />} />
+        <Route path="timesheet/print" element={<PrintTimesheetsPage />} />
         <Route path="punch-issues" element={<PunchIssuesPage />} />
         <Route path="requests" element={<RequestsPage />} />
         <Route path="payroll" element={<PayrollPage />} />
@@ -69,8 +98,8 @@ export function AppRoutes() {
         <Route path="devices" element={<DevicesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="password" element={<ChangePasswordPage />} />
-        <Route index element={<Navigate to="/owner/shifts" replace />} />
-        <Route path="*" element={<Navigate to="/owner/shifts" replace />} />
+        <Route index element={<Navigate to="/owner/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/owner/dashboard" replace />} />
       </Route>
       <Route
         path="/staff"

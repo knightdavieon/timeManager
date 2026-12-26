@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BulkResult, BulkSkipped } from '../../api';
+import { DataTable } from '../../components/DataTable';
 import { formatDay, formatSpan, manilaDay } from '../../time';
 import type { BulkMode } from './bulkRequest';
 
@@ -30,28 +31,18 @@ function ShiftTable<T extends Row>({ label, rows, nameOf, lastHeading, renderLas
   const sorted = [...rows].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return (
     <div className="bulk-list" role="region" aria-label={`${label} list`} tabIndex={0}>
-      <table aria-label={label}>
-        <thead>
-          <tr>
-            <th>Staff member</th>
-            <th>Date</th>
-            <th>Time (Manila)</th>
-            <th>{lastHeading}</th>
-          </tr>
-        </thead>
-        <tbody>
+      <DataTable label={label} heads={['Staff member', 'Date', 'Time (Manila)', lastHeading]}>
           {sorted.map((s, i) => (
-            <tr key={i}>
-              <td>{nameOf(s.staffId)}</td>
-              <td>
+            <tr role="row" key={i}>
+              <td role="cell">{nameOf(s.staffId)}</td>
+              <td role="cell">
                 {formatDay(manilaDay(s.start))}, {manilaDay(s.start).slice(0, 4)}
               </td>
-              <td>{formatSpan(s.start, s.end)}</td>
-              <td>{renderLast(s)}</td>
+              <td role="cell">{formatSpan(s.start, s.end)}</td>
+              <td role="cell">{renderLast(s)}</td>
             </tr>
           ))}
-        </tbody>
-      </table>
+        </DataTable>
     </div>
   );
 }

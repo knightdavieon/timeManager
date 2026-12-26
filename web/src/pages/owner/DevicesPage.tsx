@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Device, PairingCode } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { useAction, useLoad } from '../../hooks';
 import { formatManilaDateTime, formatManilaTime } from '../../time';
@@ -74,28 +75,16 @@ export function DevicesPage() {
           </p>
         )}
         {!!devices.data?.length && (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Paired</th>
-                <th>Last seen</th>
-                <th>Last sync</th>
-                <th>Unsynced punches</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
+          <DataTable heads={['Name', 'Paired', 'Last seen', 'Last sync', 'Unsynced punches', 'Status', 'Action']}>
               {devices.data.map((d) => (
-                <tr key={d.id}>
-                  <td>{d.name}</td>
-                  <td>{formatManilaDateTime(d.createdAt)}</td>
-                  <td>{d.lastSeenAt ? formatManilaDateTime(d.lastSeenAt) : 'Never'}</td>
-                  <td>{d.lastSyncAt ? formatManilaDateTime(d.lastSyncAt) : 'Never'}</td>
-                  <td>{d.lastSyncAt ? (d.pendingCount ?? 'Unknown') : 'Unknown'}</td>
-                  <td>{d.revoked ? 'Revoked' : 'Active'}</td>
-                  <td>
+                <tr role="row" key={d.id}>
+                  <td role="cell">{d.name}</td>
+                  <td role="cell">{formatManilaDateTime(d.createdAt)}</td>
+                  <td role="cell">{d.lastSeenAt ? formatManilaDateTime(d.lastSeenAt) : 'Never'}</td>
+                  <td role="cell">{d.lastSyncAt ? formatManilaDateTime(d.lastSyncAt) : 'Never'}</td>
+                  <td role="cell">{d.lastSyncAt ? (d.pendingCount ?? 'Unknown') : 'Unknown'}</td>
+                  <td role="cell">{d.revoked ? 'Revoked' : 'Active'}</td>
+                  <td role="cell">
                     {!d.revoked && (
                       <ConfirmAction
                         label={`Revoke ${d.name}`}
@@ -108,8 +97,7 @@ export function DevicesPage() {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+            </DataTable>
         )}
       </section>
     </>

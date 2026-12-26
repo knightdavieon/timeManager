@@ -75,8 +75,9 @@ A new version downloads in the background and starts only when the kiosk is on t
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/devices`, `/owner/settings`, `/owner/password`
+- `src/pages/owner/` — `/owner/dashboard` (landing page), `/owner/timesheet/print` (print or save as PDF), `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/devices`, `/owner/settings`, `/owner/password`
 - `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
+- `src/styles.css` — the chosen look from `mockups/chosen/`; colours are named at the top and checked for contrast
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)
 - `src/kiosk/` — shared tablet page (`/kiosk`): pairing, name picker, PIN pad, who-is-in. Uses only the device token

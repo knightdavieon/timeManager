@@ -5,11 +5,10 @@ Current batch: 12 (v1.0.1, security)
 
 ## In progress
 ## Review
-- [ ] B21 (backend) Login limits
-- [ ] B22 (backend) Listen on this machine only by default
-- [ ] B23 (backend) Command to reset an owner password
-- [ ] F22 (frontend) Owner change password screen
-- [ ] F23 (frontend) Too many attempts message
+- [ ] F24 (frontend) Apply the chosen design
+- [ ] F25 (frontend) Grouped side menu
+- [ ] F26 (frontend) Owner dashboard
+- [ ] F27 (frontend) Print timesheets
 
 ## Done
 - [x] B20 (backend) Rest day full, half and undecided pay

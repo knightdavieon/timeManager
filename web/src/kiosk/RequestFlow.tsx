@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, type Api, type KioskStaff } from '../api';
+import { Icon } from '../components/Icon';
 import { addDays, formatDay, formatSpan, manilaDay, manilaToUtc } from '../time';
 import { kioskErrorMessage } from './errors';
 import { PinPad } from './PinPad';
@@ -130,7 +131,10 @@ export function RequestFlow({ api, kind, staff, offline, send, onClose }: Props)
 
   if (view === 'sent' || view === 'unclear') {
     return (
-      <section className="card punch-result">
+      <section className={`card punch-result ${view === 'unclear' ? 'punch-saved' : ''}`}>
+        <span className="mark">
+          <Icon name={view === 'sent' ? 'check' : 'warn'} size={48} />
+        </span>
         <div role="status">
           <h1>{person?.name}</h1>
           <p className="punch-action">{view === 'sent' ? 'Request sent' : 'Request not confirmed'}</p>

@@ -1,5 +1,6 @@
 import type { TimeEntry } from '../api';
 import { crossesMidnight, formatManilaDateTime, formatMinutes, manilaTimeInput, minutesBetween } from '../time';
+import { DataTable } from './DataTable';
 import { FLAG_TEXT } from './syncFlags';
 
 /** The contract closes entries either at Manila midnight or at the end of a scheduled overnight shift. */
@@ -22,23 +23,14 @@ interface Props {
 export function EntriesTable({ entries, label, showChecks = false }: Props) {
   const sorted = [...entries].sort((a, b) => Date.parse(a.clockIn) - Date.parse(b.clockIn));
   return (
-    <table aria-label={label}>
-      <thead>
-        <tr>
-          <th>Clock in</th>
-          <th>Clock out</th>
-          <th>Full entry length</th>
-          {showChecks && <th>Checks</th>}
-        </tr>
-      </thead>
-      <tbody>
+    <DataTable label={label} heads={['Clock in', 'Clock out', 'Full entry length', ...(showChecks ? ['Checks'] : [])]}>
         {sorted.map((e) => (
-          <tr key={e.id}>
-            <td>
+          <tr role="row" key={e.id}>
+            <td role="cell">
               {formatManilaDateTime(e.clockIn)}
               {showChecks && <Received at={e.clockInReceivedAt} />}
             </td>
-            <td>
+            <td role="cell">
               {e.clockOut ? formatManilaDateTime(e.clockOut) : <span className="badge open">Not clocked out yet</span>}
               {showChecks && <Received at={e.clockOutReceivedAt} />}
               {e.clockOut && crossesMidnight(e.clockIn, e.clockOut) && (
@@ -50,9 +42,9 @@ export function EntriesTable({ entries, label, showChecks = false }: Props) {
                 </span>
               )}
             </td>
-            <td>{e.clockOut ? formatMinutes(minutesBetween(e.clockIn, e.clockOut)) : '—'}</td>
+            <td role="cell">{e.clockOut ? formatMinutes(minutesBetween(e.clockIn, e.clockOut)) : '—'}</td>
             {showChecks && (
-              <td>
+              <td role="cell">
                 {e.lateMinutes != null && (
                   <span className="entry-note">
                     <span className="badge open">Late by {e.lateMinutes} minutes</span>
@@ -67,7 +59,6 @@ export function EntriesTable({ entries, label, showChecks = false }: Props) {
             )}
           </tr>
         ))}
-      </tbody>
-    </table>
+      </DataTable>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ApiError, type PunchAction, type PunchIssue, type PunchIssueReason } from '../../api';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmAction } from '../../components/ConfirmAction';
+import { DataTable } from '../../components/DataTable';
 import { ErrorText } from '../../components/ErrorText';
 import { FLAG_TEXT } from '../../components/syncFlags';
 import { useAction, useLoad } from '../../hooks';
@@ -39,14 +40,15 @@ function savedNotApplied(issue: PunchIssue, action: PunchAction): string {
   );
 }
 
+const ISSUE_HEADS = ['Name', 'Punch', 'Received', 'Why it needs a check', 'Decision'];
 const ANSWER_TEXT = { in: 'In', out: 'Out' } as const;
 const ACTION_TEXT = { in: 'Clock in', out: 'Clock out', unknown: 'In or Out not known' } as const;
 
 function IssueDetails({ issue }: { issue: PunchIssue }) {
   return (
     <>
-      <td>{issue.staffName}</td>
-      <td>
+      <td role="cell">{issue.staffName}</td>
+      <td role="cell">
         {ACTION_TEXT[issue.action]}
         <span className="entry-note">{formatManilaDateTime(issue.punchedAt)}</span>
         {issue.status === 'open' && issue.reason === 'NO_ACTION' && issue.action !== 'unknown' && (
@@ -55,8 +57,8 @@ function IssueDetails({ issue }: { issue: PunchIssue }) {
           </span>
         )}
       </td>
-      <td>{formatManilaDateTime(issue.receivedAt)}</td>
-      <td>
+      <td role="cell">{formatManilaDateTime(issue.receivedAt)}</td>
+      <td role="cell">
         {reasonText(issue)}
         {issue.flags.map((f) => (
           <span key={f} className="entry-note">
@@ -170,18 +172,6 @@ export function PunchIssuesPage() {
     });
   }
 
-  const head = (last: string) => (
-    <thead>
-      <tr>
-        <th>Name</th>
-        <th>Punch</th>
-        <th>Received</th>
-        <th>Why it needs a check</th>
-        <th>{last}</th>
-      </tr>
-    </thead>
-  );
-
   return (
     <>
       <div className="section-head">
@@ -204,13 +194,11 @@ export function PunchIssuesPage() {
           {open.length === 0 ? (
             <p className="muted">Nothing to check.</p>
           ) : (
-            <table>
-              {head('Decision')}
-              <tbody>
+            <DataTable heads={ISSUE_HEADS}>
                 {open.map((issue) => (
-                  <tr key={issue.id}>
+                  <tr role="row" key={issue.id}>
                     <IssueDetails issue={issue} />
-                    <td>
+                    <td role="cell">
                       <Decision
                         // A newly saved answer replaces what was picked here.
                         key={issue.action}
@@ -223,21 +211,18 @@ export function PunchIssuesPage() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
+              </DataTable>
           )}
         </section>
       )}
       {decided.length > 0 && (
         <section className="card" aria-label="Already decided">
           <h2>Already decided</h2>
-          <table>
-            {head('Decision')}
-            <tbody>
+          <DataTable heads={ISSUE_HEADS}>
               {decided.map((issue) => (
-                <tr key={issue.id}>
+                <tr role="row" key={issue.id}>
                   <IssueDetails issue={issue} />
-                  <td>
+                  <td role="cell">
                     {issue.status === 'approved' ? 'Approved' : 'Rejected'}
                     {issue.decidedBy && ` by ${issue.decidedBy}`}
                     {issue.decidedAt && (
@@ -246,8 +231,7 @@ export function PunchIssuesPage() {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+            </DataTable>
         </section>
       )}
     </>
