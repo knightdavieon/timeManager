@@ -136,7 +136,8 @@ put the same two limits on that service too.
 
 ### g. Weekly copy to your computer
 
-A backup on the same server is not enough. Once a week, on the server (as `ubuntu`):
+A backup on the same server is not enough. To automate this, use
+[10a](#10a-automatic-copy-to-your-own-computer) instead. By hand, once a week, on the server (as `ubuntu`):
 
 ```bash
 sudo sh -c 'install -o ubuntu -g ubuntu -m 600 "$(ls -1t /var/backups/timemanager/prod-*.db | head -1)" /home/ubuntu/timemanager-backup.db'
@@ -382,6 +383,117 @@ sudo ls -lh /var/backups/timemanager
 **Also copy backups off the server** (for example, download one each week). They
 contain pay data and the tablet key, so keep them private. They are not deleted
 automatically; check the disk now and then with `df -h`.
+
+## 10a. Automatic copy to your own computer
+
+Your computer downloads the latest backup every day. It is **one way only**: the app always uses
+the database on the server, and changes made to the copy are never sent back. The copy is up to
+a day or so old. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
+
+### On the server (as `ubuntu`)
+
+Make a user that only hands out the backup:
+
+```bash
+sudo adduser --disabled-password --gecos "" tmbackup
+sudo chmod 700 /home/tmbackup
+```
+
+Add this line at the end of `/etc/cron.daily/timemanager-backup`:
+
+```bash
+install -o tmbackup -g tmbackup -m 600 "/var/backups/timemanager/prod-$(date +%F).db" /home/tmbackup/latest.db
+```
+
+Run it once: `sudo /etc/cron.daily/timemanager-backup`
+
+### On your computer: make a key
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/timemanager_backup -N ""
+cat ~/.ssh/timemanager_backup.pub
+```
+
+On Windows (Command Prompt), use `%USERPROFILE%\.ssh\timemanager_backup`, and `type` instead of `cat`.
+
+### On the server: allow that key to do one thing
+
+```bash
+sudo install -d -o tmbackup -g tmbackup -m 700 /home/tmbackup/.ssh
+sudo nano /home/tmbackup/.ssh/authorized_keys
+```
+
+Put this on **one line**, ending with the `.pub` text from your computer:
+
+```
+restrict,command="cat /home/tmbackup/latest.db" ssh-ed25519 AAAA... your-computer
+```
+
+```bash
+sudo chown tmbackup:tmbackup /home/tmbackup/.ssh/authorized_keys
+sudo chmod 600 /home/tmbackup/.ssh/authorized_keys
+```
+
+This key can only download that file. It cannot open a shell.
+
+### On your computer: download every day
+
+**Mac or Linux.** Save as `~/timemanager-pull.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+umask 077
+d="$HOME/timemanager-backups"
+mkdir -p "$d"
+ssh -i "$HOME/.ssh/timemanager_backup" tmbackup@YOUR_SERVER_IP > "$d/download.tmp"
+sqlite3 "$d/download.tmp" 'PRAGMA integrity_check;' | grep -qx ok
+mv "$d/download.tmp" "$d/timemanager-$(date +%F).db"
+```
+
+Run `sh ~/timemanager-pull.sh` once by hand and answer `yes` to trust the server. Then run
+`crontab -e` and add (18:00 daily):
+
+```
+0 18 * * * /bin/sh "$HOME/timemanager-pull.sh"
+```
+
+**Windows.** Save as `%USERPROFILE%\timemanager-pull.cmd`:
+
+```bat
+@echo off
+set D=%USERPROFILE%\timemanager-backups
+if not exist "%D%" mkdir "%D%"
+ssh -i "%USERPROFILE%\.ssh\timemanager_backup" tmbackup@YOUR_SERVER_IP > "%D%\download.tmp" || exit /b 1
+findstr /m /c:"SQLite format 3" "%D%\download.tmp" >nul || exit /b 1
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set T=%%i
+move /y "%D%\download.tmp" "%D%\timemanager-%T%.db"
+```
+
+Run it once by hand, answer `yes`, then schedule it:
+
+```bat
+schtasks /Create /SC DAILY /ST 18:00 /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
+```
+
+The computer must be **on and awake** at that time. Check the folder once a week for a recent file.
+
+### Restoring from your copy
+
+**This replaces the live database. Anything recorded after that copy is lost.** On your computer:
+
+```bash
+scp timemanager-backups/timemanager-YYYY-MM-DD.db ubuntu@YOUR_SERVER_IP:restore.db
+```
+
+On the server. The current database is moved aside, not deleted:
+
+```bash
+sudo systemctl stop timemanager
+sudo sh -c 'd=/var/backups/timemanager/before-restore-$(date +%F-%H%M); mkdir "$d" && mv /var/lib/timemanager/prod.db* "$d"/'
+sudo install -o timemanager -g timemanager -m 640 /home/ubuntu/restore.db /var/lib/timemanager/prod.db
+sudo systemctl start timemanager
+```
 
 ## 11. Telegram alerts (optional)
 
