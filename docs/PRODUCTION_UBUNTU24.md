@@ -18,7 +18,7 @@ No Docker is needed. A Docker image does not exist yet.
   work on, first read [Running on the same server as the AI agents](#running-on-the-same-server-as-the-ai-agents).
 - Ubuntu 24.04, and a user with `sudo`.
 - A domain or subdomain (below: `time.yourcafe.com`) with an **A record** pointing to the VPS IP.
-- A release you have tested and tagged (below: `v1.0.0`).
+- A release you have tested and tagged (below: `v1.1.0`).
 
 Replace `time.yourcafe.com` everywhere with your own.
 
@@ -57,8 +57,8 @@ A test copy of the app may already use port 3000. Check with `sudo ss -ltnp`. Ei
 test backend first, or (better, as tests can start again) give production port 3100:
 
 - in step 5, set `PORT=3100` in the API `.env`
-- in the Caddyfile, use `reverse_proxy localhost:3100`
-- use `localhost:3100` in the health check in step 7
+- in the Caddyfile, use `reverse_proxy 127.0.0.1:3100`
+- use `127.0.0.1:3100` in the health check in step 7
 
 If Caddy already serves other sites, **add** the `time.yourcafe.com` block. Do not replace the file.
 
@@ -115,7 +115,7 @@ put the same two limits on that service too.
 
 ### f. Practice run first
 
-**Do not enter real staff or pay data until step b passes** (and see h).
+**Do not enter real staff or pay data until step b passes**.
 
 1. Point a throwaway subdomain (for example `practice.yourcafe.com`) at the server.
 2. Follow all the steps with it, using made-up names, passwords and rates. Run step b.
@@ -155,13 +155,12 @@ Check that the file arrived and is not empty, then on the server:
 rm /home/ubuntu/timemanager-backup.db
 ```
 
-### h. Known gaps
+### h. What still applies
 
-- Owner logins are **not rate-limited**: someone can keep guessing passwords.
-- The API **listens on all interfaces**. The firewall blocks outside access, but programs on
-  the same server, including the agents, can still reach it.
-
-**Real pay data should wait until both are fixed.**
+- The API accepts connections only from this server. Leave `HOST` unset in `.env`.
+- Wrong passwords are limited. Someone who knows your email could use this to block your login
+  for up to an hour.
+- Programs on the same server, including the agents, can still reach the login page of the API.
 
 ## 1. Server basics
 
@@ -222,7 +221,7 @@ Add that line in GitHub: repository **Settings > Deploy keys > Add**. Leave
 ```bash
 git clone git@github.com:knightdavieon/timeManager.git app
 cd app
-git checkout v1.0.0
+git checkout v1.1.0
 ```
 
 ## 5. Settings (secrets)
@@ -248,7 +247,7 @@ SEED_OWNER_EMAIL="you@yourcafe.com"
 SEED_OWNER_PASSWORD="a long unique password"
 ```
 
-Use long passwords (a password manager helps): wrong login attempts are not limited.
+Use long passwords (a password manager helps). After 5 wrong tries in 15 minutes the login is blocked for a while.
 Never send this file to anyone, including in a chat.
 
 ## 6. Build and create the database
@@ -318,7 +317,7 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable --now timemanager
 systemctl status timemanager
-curl http://localhost:3000/api/health
+curl http://127.0.0.1:3000/api/health
 ```
 
 Logs: `sudo journalctl -u timemanager -f`. Run only one copy of the API.
@@ -334,7 +333,7 @@ Replace the contents with:
 ```
 time.yourcafe.com {
     handle /api/* {
-        reverse_proxy localhost:3000
+        reverse_proxy 127.0.0.1:3000
     }
     handle {
         root * /var/www/timemanager
@@ -527,6 +526,20 @@ sudo install -o timemanager -g timemanager -m 640 /home/ubuntu/restore.db /var/l
 sudo systemctl start timemanager
 ```
 
+## 10b. Forgotten owner password
+
+On the server, as `ubuntu`:
+
+```bash
+sudo -iu timemanager
+cd ~/app/api
+npm run reset-owner-password
+exit
+```
+
+It asks for the owner's email and the new password. Owners who still know their password change it
+in the app under **Change password**.
+
 ## 11. Telegram alerts (optional)
 
 Create a new bot with **@BotFather**, and have each owner send it a message. Add
@@ -539,13 +552,13 @@ sudo systemctl restart timemanager
 
 ## Updating to a new release
 
-First check that the tablet shows **nothing unsynced**. Replace `v1.1.0` with the new tag.
+First check that the tablet shows **nothing unsynced**. Replace `v1.2.0` with the new tag.
 
 ```bash
 sudo /etc/cron.daily/timemanager-backup
 sudo systemctl stop timemanager
 sudo -iu timemanager
-cd ~/app && git fetch --tags && git checkout v1.1.0
+cd ~/app && git fetch --tags && git checkout v1.2.0
 cd api && npm ci && npx prisma generate && npm run db:deploy && npm run build
 cd ../web && npm ci && npm run build && cp -r dist/. /var/www/timemanager/
 exit

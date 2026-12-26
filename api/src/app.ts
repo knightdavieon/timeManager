@@ -17,6 +17,8 @@ import { errorHandler, notFound } from './errors';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // req.ip is the forwarded address only if the connection comes from this machine (Caddy).
+  app.set('trust proxy', 'loopback');
   app.use('/api', logoRouter); // has its own, larger body limit
   app.use(express.json({ limit: '100kb' }));
 

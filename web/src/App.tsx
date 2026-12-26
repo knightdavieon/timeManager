@@ -4,6 +4,7 @@ import { AuthProvider, homePathFor, useAuth } from './auth/AuthContext';
 import { RequireRole } from './auth/RequireRole';
 import { LogoProvider } from './branding/Logo';
 import { KioskPage } from './kiosk/KioskPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { Layout, type NavItem } from './pages/Layout';
 import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
@@ -16,7 +17,6 @@ import { SettingsPage } from './pages/owner/SettingsPage';
 import { ShiftsPage } from './pages/owner/ShiftsPage';
 import { StaffPage } from './pages/owner/StaffPage';
 import { TimesheetPage } from './pages/owner/TimesheetPage';
-import { ChangePasswordPage } from './pages/staff/ChangePasswordPage';
 import { MyHoursPage } from './pages/staff/MyHoursPage';
 import { MyShiftsPage } from './pages/staff/MyShiftsPage';
 
@@ -31,6 +31,7 @@ const OWNER_NAV: NavItem[] = [
   { to: '/owner/staff', label: 'Staff' },
   { to: '/owner/devices', label: 'Devices' },
   { to: '/owner/settings', label: 'Settings' },
+  { to: '/owner/password', label: 'Change password' },
 ];
 
 const STAFF_NAV: NavItem[] = [
@@ -67,6 +68,7 @@ export function AppRoutes() {
         <Route path="staff" element={<StaffPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="password" element={<ChangePasswordPage />} />
         <Route index element={<Navigate to="/owner/shifts" replace />} />
         <Route path="*" element={<Navigate to="/owner/shifts" replace />} />
       </Route>

@@ -1,7 +1,15 @@
 # Changelog
 
-## 1.0.0 (not released)
-Built, waiting for the owner to merge and test:
+## 1.1.0 (not released)
+- Wrong password attempts are limited
+- The API accepts connections only from its own server (`HOST` setting)
+- Owners can change their password; server command resets a forgotten one
+
+Roll back to v1.0.0: check out `v1.0.0`, reinstall and build. No database change. The old version
+listens on all interfaces again and has no login limits.
+
+## 1.0.0
+Tagged by the owner:
 - Offline kiosk: installable, saves punches without internet and sends them later
 - Punch issues page for owners; late, sync gap and wrong-clock marks
 - Devices page shows last sync and unsynced count

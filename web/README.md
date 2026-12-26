@@ -28,6 +28,7 @@ npm run dev            # http://localhost:5173
   - Staff: `staff@cafe.test` / `staff1234`
   - Disabled: `inactive@cafe.test` / `inactive1234`
   - Staff who is currently clocked in: `bea@cafe.test` / `bea12345`
+  - Five wrong passwords for one email block its login for 15 minutes. Reloading the page clears this.
   - Sample time entries include one closed at midnight and one closed at the end of an overnight shift
   - Kiosk (`/kiosk`): pairing code `123456` (`000001` acts expired, `000002` already used), PINs `1234` (Sam Staff) and `5678` (Bea Barista).
     Online punches live in memory and reset on reload; the pairing and unsent saved punches are remembered.
@@ -40,8 +41,8 @@ npm run dev            # http://localhost:5173
   - Pay: rules, daily rates and holidays are under `/owner/pay-settings`, the cutoff report under `/owner/payroll`.
     Choose **Previous cutoff** for the samples: Sam has short time to decide, a day to check and 3 hours on
     a rest day that need an amount, and Bea has overtime that offsets short time. The mock's pay math is only for trying the screens; the backend decides the real amounts.
-- `VITE_API_MODE=live`: calls `/api`, which the dev server proxies to `API_PROXY_TARGET`
-  (default `http://localhost:3000`). Restart `npm run dev` after changing `.env`.
+- `VITE_API_MODE=live`: calls `/api`, which the dev and preview servers proxy to `API_PROXY_TARGET`
+  (default `http://127.0.0.1:3000`). Restart `npm run dev` after changing `.env`.
 
 ## Try offline use
 
@@ -74,7 +75,7 @@ A new version downloads in the background and starts only when the kiosk is on t
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/devices`, `/owner/settings`
+- `src/pages/owner/` — `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/devices`, `/owner/settings`, `/owner/password`
 - `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/password`
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)

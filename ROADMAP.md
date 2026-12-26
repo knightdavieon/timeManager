@@ -27,6 +27,9 @@ Open revision questions (pay):
 - An auto-closed day from an ended cutoff can stay pending for good.
 - The CSV does not show which hours are still pending.
 
+## v1.1: security, before real pay data (built, waiting for merge)
+- Login limits, local-only API, owner password change and reset
+
 ## Next, after v1.0: deploy to the VPS
 - Its own Docker image: Dockerfile, port 3000, database in /data, secrets from environment variables
 - Domain and HTTPS, backups, Telegram bot setup

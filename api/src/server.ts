@@ -7,8 +7,8 @@ import { getPinKey } from './pinKey';
 async function main() {
   await getPinKey(); // made on the first start, so that no tablet has to wait for it
   await startAutoClose();
-  createApp().listen(env.port, () => {
-    console.log(`API listening on http://localhost:${env.port}`);
+  createApp().listen(env.port, env.host, () => {
+    console.log(`API listening on ${env.host} port ${env.port}`);
   });
   startClockOutAlerts(); // not awaited: Telegram must never hold up the API
 }

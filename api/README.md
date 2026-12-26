@@ -103,11 +103,35 @@ While on the earlier build, any work on a rest day pays the full daily rate, als
 decisions on rest days are kept but not used. Hours are not affected. After updating again (with
 `npm run db:deploy`) the decisions count again.
 
+### Rolling back login limits (v1.0.1)
+There is no migration, so v1.0.0 runs on the same database and nothing in it has to be undone.
+1. Stop the API and copy the database file.
+2. `git checkout v1.0.0`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
+   Do not run `prisma migrate dev` or `migrate reset`.
+
+While on v1.0.0, wrong logins are not limited, `HOST` is ignored and the API listens on every address
+of the machine, so make sure the firewall blocks its port. A password that was reset stays reset.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
 npm run build && npm start   # compiled build
 ```
+
+### Listening address
+The API listens on `HOST` and `PORT` from `.env`. Without `HOST` that is `127.0.0.1`: only this
+machine can connect, so visitors come in through Caddy (`reverse_proxy localhost:3000`) or the
+Vite dev server. `HOST="0.0.0.0"` opens it to the network, without HTTPS. Restart after a change.
+
+### Reset a forgotten owner password
+On the server, in `api/`, as the user that runs the API and after `npm run build`:
+```bash
+npm run reset-owner-password
+```
+It asks for the owner's email and twice for the new password (at least 8 characters), which is not
+shown while typing. It works only for owner accounts and only in a terminal, and takes no arguments.
+The owner is signed out everywhere. The API can keep running, but if the owner is blocked by the
+login limits, wait or restart it. Staff passwords are reset by an owner in the app.
 
 ## Test
 ```bash
@@ -132,6 +156,14 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   for a correct PIN. A successful punch does not reset the count.
 - An owner password reset invalidates every token that staff member already had (they get
   `UNAUTHORIZED`). Changing your own password keeps your existing sessions.
+- Login limits: 5 wrong passwords in 15 minutes for one email from one address, or 20 in an hour for
+  one email from anywhere, give `TOO_MANY_ATTEMPTS` (429), also for unknown emails and for the right
+  password. Both windows slide. Refused attempts are not counted, and a successful login does not
+  reset the count. Logins for one email are handled one at a time, so parallel ones count too.
+- The counts are in memory, so a restart clears them. They are dropped after an hour, and at most
+  10,000 emails without an account are kept (the oldest go first; real accounts are never pushed out).
+- The visitor's address is the one Caddy forwards in `X-Forwarded-For`. That header is only used on
+  connections from this machine; for others the address of the connection itself counts.
 - Punches, sync, approvals, automatic closing and deactivation are handled one at a time inside the process, so
   run a single API instance.
 

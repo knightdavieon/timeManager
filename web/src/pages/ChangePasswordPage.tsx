@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { useAuth } from '../../auth/AuthContext';
-import { ErrorText } from '../../components/ErrorText';
-import { useAction } from '../../hooks';
-import { MIN_PASSWORD } from '../../limits';
+import { useAuth } from '../auth/AuthContext';
+import { ErrorText } from '../components/ErrorText';
+import { useAction } from '../hooks';
+import { MIN_PASSWORD } from '../limits';
 
 export function ChangePasswordPage() {
   const { api } = useAuth();
