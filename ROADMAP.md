@@ -35,7 +35,7 @@ Open revision questions (pay):
 - Domain and HTTPS, backups, Telegram bot setup
 - Offline test on the real tablet
 
-## Later: front end redesign (only after v1 is deployed)
+## v1.2: front end redesign (mockups started)
 - Material Design 3 (with HIG basics for touch and clarity), cafe look. Mockups first.
 
 ## Release rules

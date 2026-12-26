@@ -2,6 +2,7 @@
 Current batch: 12 (v1.0.1, security)
 
 ## To do
+- [ ] R1 (frontend) Redesign mockups: three cafe styles (owner go, v1.2)
 
 ## In progress
 ## Review
