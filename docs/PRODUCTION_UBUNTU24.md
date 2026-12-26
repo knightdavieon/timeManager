@@ -386,9 +386,10 @@ automatically; check the disk now and then with `df -h`.
 
 ## 10a. Automatic copy to your own computer
 
-Your computer downloads the latest backup every day. It is **one way only**: the app always uses
-the database on the server, and changes made to the copy are never sent back. The copy is up to
-a day or so old. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
+Your computer downloads a fresh copy about an hour after it is turned on, then every hour while it
+stays on. There is no fixed time. It is **one way only**: the app always uses the database on the
+server, and changes made to the copy are never sent back. While your computer is off, no copies
+are made. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
 
 ### On the server (as `ubuntu`)
 
@@ -399,13 +400,21 @@ sudo adduser --disabled-password --gecos "" tmbackup
 sudo chmod 700 /home/tmbackup
 ```
 
-Add this line at the end of `/etc/cron.daily/timemanager-backup`:
+Make a fresh copy every hour. Run `sudo nano /etc/cron.hourly/timemanager-latest` and add:
 
 ```bash
-install -o tmbackup -g tmbackup -m 600 "/var/backups/timemanager/prod-$(date +%F).db" /home/tmbackup/latest.db
+#!/bin/sh
+set -e
+umask 077
+f=/var/backups/timemanager/latest.db
+sqlite3 /var/lib/timemanager/prod.db ".backup '$f'"
+install -o tmbackup -g tmbackup -m 600 "$f" /home/tmbackup/latest.db
 ```
 
-Run it once: `sudo /etc/cron.daily/timemanager-backup`
+```bash
+sudo chmod 755 /etc/cron.hourly/timemanager-latest
+sudo /etc/cron.hourly/timemanager-latest
+```
 
 ### On your computer: make a key
 
@@ -436,7 +445,7 @@ sudo chmod 600 /home/tmbackup/.ssh/authorized_keys
 
 This key can only download that file. It cannot open a shell.
 
-### On your computer: download every day
+### On your computer: download while it is on
 
 **Mac or Linux.** Save as `~/timemanager-pull.sh`:
 
@@ -451,11 +460,30 @@ sqlite3 "$d/download.tmp" 'PRAGMA integrity_check;' | grep -qx ok
 mv "$d/download.tmp" "$d/timemanager-$(date +%F).db"
 ```
 
-Run `sh ~/timemanager-pull.sh` once by hand and answer `yes` to trust the server. Then run
-`crontab -e` and add (18:00 daily):
+Run `sh ~/timemanager-pull.sh` once by hand and answer `yes` to trust the server.
+
+**On a Mac**, save this as `~/Library/LaunchAgents/com.timemanager.backup.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.timemanager.backup</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/sh</string><string>-c</string><string>/bin/sh "$HOME/timemanager-pull.sh"</string></array>
+  <key>StartInterval</key><integer>3600</integer>
+</dict>
+</plist>
+```
+
+Start it once with `launchctl load ~/Library/LaunchAgents/com.timemanager.backup.plist`. After that
+it starts by itself when you log in: first run after one hour, then hourly.
+
+**On Linux**, install `sqlite3`, run `crontab -e` and add:
 
 ```
-0 18 * * * /bin/sh "$HOME/timemanager-pull.sh"
+0 * * * * /bin/sh "$HOME/timemanager-pull.sh"
 ```
 
 **Windows.** Save as `%USERPROFILE%\timemanager-pull.cmd`:
@@ -473,10 +501,13 @@ move /y "%D%\download.tmp" "%D%\timemanager-%T%.db"
 Run it once by hand, answer `yes`, then schedule it:
 
 ```bat
-schtasks /Create /SC DAILY /ST 18:00 /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
+schtasks /Create /SC HOURLY /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
 ```
 
-The computer must be **on and awake** at that time. Check the folder once a week for a recent file.
+It runs within an hour of logging in, then hourly. On a laptop, open **Task Scheduler**, the task's
+**Properties > Conditions**, and untick "Start the task only if the computer is on AC power".
+
+Each day keeps one file, updated during the day. Check the folder once a week for a recent file.
 
 ### Restoring from your copy
 
