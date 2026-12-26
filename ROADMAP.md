@@ -27,7 +27,7 @@ Open revision questions (pay):
 - An auto-closed day from an ended cutoff can stay pending for good.
 - The CSV does not show which hours are still pending.
 
-## v1.0.1: security, before real pay data (in progress)
+## v1.1: security, before real pay data (built, waiting for merge)
 - Login limits, local-only API, owner password change and reset
 
 ## Next, after v1.0: deploy to the VPS

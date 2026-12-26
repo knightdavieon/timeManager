@@ -2,14 +2,14 @@
 Current batch: 12 (v1.0.1, security)
 
 ## To do
+
+## In progress
+## Review
 - [ ] B21 (backend) Login limits
 - [ ] B22 (backend) Listen on this machine only by default
 - [ ] B23 (backend) Command to reset an owner password
 - [ ] F22 (frontend) Owner change password screen
 - [ ] F23 (frontend) Too many attempts message
-
-## In progress
-## Review
 
 ## Done
 - [x] B20 (backend) Rest day full, half and undecided pay
