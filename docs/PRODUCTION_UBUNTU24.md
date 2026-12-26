@@ -14,12 +14,153 @@ No Docker is needed. A Docker image does not exist yet.
 
 ## Before you start
 
-- **Use a server that the AI agents do not work on.** Production holds real pay data.
+- **A separate server is best for real pay data.** If you must share the one the AI agents
+  work on, first read [Running on the same server as the AI agents](#running-on-the-same-server-as-the-ai-agents).
 - Ubuntu 24.04, and a user with `sudo`.
 - A domain or subdomain (below: `time.yourcafe.com`) with an **A record** pointing to the VPS IP.
 - A release you have tested and tagged (below: `v1.0.0`).
 
 Replace `time.yourcafe.com` everywhere with your own.
+
+## Running on the same server as the AI agents
+
+Follow these **together with** the numbered steps. Where they differ, this section wins.
+
+### a. Use the admin user
+
+Run every `sudo` step as the `ubuntu` admin user, never as `agent`. Then check:
+
+```bash
+id agent
+sudo -l -U agent
+```
+
+The groups must **not** include `sudo`, `docker` or `adm` (or `lxd`, which also gives full
+control). The second command must say `agent` is not allowed to run sudo. If either check
+fails, stop and fix it first.
+
+### b. Prove the lock works
+
+After step 6, when the database exists:
+
+```bash
+sudo -u agent cat /var/lib/timemanager/prod.db
+sudo -u agent cat /opt/timemanager/app/api/.env
+sudo -u agent ls /var/backups/timemanager
+```
+
+All three must say **Permission denied**. "No such file" is not a pass.
+
+### c. Avoid a port clash
+
+A test copy of the app may already use port 3000. Check with `sudo ss -ltnp`. Either stop the
+test backend first, or (better, as tests can start again) give production port 3100:
+
+- in step 5, set `PORT=3100` in the API `.env`
+- in the Caddyfile, use `reverse_proxy localhost:3100`
+- use `localhost:3100` in the health check in step 7
+
+If Caddy already serves other sites, **add** the `time.yourcafe.com` block. Do not replace the file.
+
+### d. Firewall
+
+Check what is there before changing anything:
+
+```bash
+sudo ufw status
+```
+
+If it is active, only add ports 80 and 443. Skip the other `ufw` commands in step 1:
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+Port 3000 (or 3100) must **not** be listed. If the firewall is inactive, stop: turning it on
+affects everything on the server, so allow your SSH port first and check what else needs access.
+
+Before step 2, run `node -v` and `which node`. Installing Node changes it for the agents too.
+If `/usr/bin/node` is already version 24, skip the Node install.
+
+### e. Limit resources
+
+Add these lines under `[Service]` in step 7:
+
+```ini
+CPUWeight=200
+MemoryHigh=512M
+```
+
+`CPUWeight` gives the app priority when the CPU is busy. `MemoryHigh` slows the app down if it
+goes above that amount.
+
+Cap the agent user (check your server size first with `free -h` and `nproc`):
+
+```bash
+sudo systemctl set-property user-$(id -u agent).slice MemoryMax=4G CPUQuota=150%
+```
+
+The example suits about 8 GB of memory and 4 CPUs; use less on a smaller server. `150%` means
+one and a half CPUs. Agent programs are stopped if they exceed `MemoryMax`.
+
+The cap only covers programs inside that user's slice. While the agents are running, check:
+
+```bash
+for p in $(pgrep -u agent); do cat /proc/$p/cgroup; done | sort | uniq -c
+```
+
+Every line should contain `user-<number>.slice`. A line under `system.slice` is not capped:
+put the same two limits on that service too.
+
+### f. Practice run first
+
+**Do not enter real staff or pay data until step b passes** (and see h).
+
+1. Point a throwaway subdomain (for example `practice.yourcafe.com`) at the server.
+2. Follow all the steps with it, using made-up names, passwords and rates. Run step b.
+3. Wipe the practice data. **These commands delete for good**, so use them only now, before
+   any real data exists:
+
+   ```bash
+   sudo systemctl stop timemanager
+   sudo rm -i /var/lib/timemanager/prod.db*
+   sudo sh -c 'rm -i /var/backups/timemanager/prod-*.db'
+   ```
+
+4. On the tablet or phone, clear the site data for the practice address and remove its app icon.
+5. Make a new `JWT_SECRET`, set the `SEED_OWNER_*` lines to the real owner, then repeat the
+   database and owner commands from step 6.
+6. Change the Caddyfile to the real domain, reload Caddy, remove the practice DNS record,
+   and run step b again.
+
+### g. Weekly copy to your computer
+
+A backup on the same server is not enough. Once a week, on the server (as `ubuntu`):
+
+```bash
+sudo sh -c 'install -o ubuntu -g ubuntu -m 600 "$(ls -1t /var/backups/timemanager/prod-*.db | head -1)" /home/ubuntu/timemanager-backup.db'
+```
+
+On your own computer (put today's date in the name):
+
+```bash
+scp ubuntu@YOUR_SERVER_IP:timemanager-backup.db timemanager-2027-01-01.db
+```
+
+Check that the file arrived and is not empty, then on the server:
+
+```bash
+rm /home/ubuntu/timemanager-backup.db
+```
+
+### h. Known gaps
+
+- Owner logins are **not rate-limited**: someone can keep guessing passwords.
+- The API **listens on all interfaces**. The firewall blocks outside access, but programs on
+  the same server, including the agents, can still reach it.
+
+**Real pay data should wait until both are fixed.**
 
 ## 1. Server basics
 
