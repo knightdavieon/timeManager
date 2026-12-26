@@ -339,3 +339,10 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   A later decision replaces it. It stops counting if the worked minutes
   change. Errors: VALIDATION_ERROR (400), NOT_FOUND (404).
 - Days with a shift are unchanged.
+
+## Auth: login limits
+
+- POST /auth/login returns TOO_MANY_ATTEMPTS (429) after 5 wrong passwords
+  in 15 minutes for one email from one address, or 20 wrong passwords in an
+  hour for one email from anywhere. While blocked, the right password is
+  also refused.

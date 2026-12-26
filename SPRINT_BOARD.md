@@ -1,14 +1,19 @@
 # Sprint board
-Current batch: 11 (Milestone 1, rest day pay)
+Current batch: 12 (v1.0.1, security)
 
 ## To do
+- [ ] B21 (backend) Login limits
+- [ ] B22 (backend) Listen on this machine only by default
+- [ ] B23 (backend) Command to reset an owner password
+- [ ] F22 (frontend) Owner change password screen
+- [ ] F23 (frontend) Too many attempts message
 
 ## In progress
 ## Review
-- [ ] B20 (backend) Rest day full, half and undecided pay
-- [ ] F21 (frontend) Rest day pay decisions
 
 ## Done
+- [x] B20 (backend) Rest day full, half and undecided pay
+- [x] F21 (frontend) Rest day pay decisions
 - [x] B19 (backend) Owner picks what a correction replaces
 - [x] F20 (frontend) Pick records when approving a correction
 - [x] B17 (backend) Pay settings, holidays, daily rates
