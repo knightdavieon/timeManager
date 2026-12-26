@@ -386,10 +386,9 @@ automatically; check the disk now and then with `df -h`.
 
 ## 10a. Automatic copy to your own computer
 
-Your computer downloads a fresh copy about an hour after it is turned on, then every hour while it
-stays on. There is no fixed time. It is **one way only**: the app always uses the database on the
-server, and changes made to the copy are never sent back. While your computer is off, no copies
-are made. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
+Your computer downloads a copy **once per boot**, about an hour after you sign in. There is no
+fixed time. It is **one way only**: the app always uses the database on the
+server, and changes made to the copy are never sent back. Waking from sleep does not count as a boot. Turn on disk encryption (FileVault or BitLocker), as it holds pay data.
 
 ### On the server (as `ubuntu`)
 
@@ -445,7 +444,7 @@ sudo chmod 600 /home/tmbackup/.ssh/authorized_keys
 
 This key can only download that file. It cannot open a shell.
 
-### On your computer: download while it is on
+### On your computer: download once after it starts
 
 **Mac or Linux.** Save as `~/timemanager-pull.sh`:
 
@@ -471,19 +470,20 @@ Run `sh ~/timemanager-pull.sh` once by hand and answer `yes` to trust the server
 <dict>
   <key>Label</key><string>com.timemanager.backup</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/sh</string><string>-c</string><string>/bin/sh "$HOME/timemanager-pull.sh"</string></array>
-  <key>StartInterval</key><integer>3600</integer>
+  <array><string>/bin/sh</string><string>-c</string><string>sleep 3600; /bin/sh "$HOME/timemanager-pull.sh"</string></array>
+  <key>RunAtLoad</key><true/>
 </dict>
 </plist>
 ```
 
 Start it once with `launchctl load ~/Library/LaunchAgents/com.timemanager.backup.plist`. After that
-it starts by itself when you log in: first run after one hour, then hourly.
+it starts by itself each time you log in, waits one hour, and runs once. (The command above also
+starts that one-hour wait now.)
 
 **On Linux**, install `sqlite3`, run `crontab -e` and add:
 
 ```
-0 * * * * /bin/sh "$HOME/timemanager-pull.sh"
+@reboot sleep 3600; /bin/sh "$HOME/timemanager-pull.sh"
 ```
 
 **Windows.** Save as `%USERPROFILE%\timemanager-pull.cmd`:
@@ -498,16 +498,17 @@ for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') d
 move /y "%D%\download.tmp" "%D%\timemanager-%T%.db"
 ```
 
-Run it once by hand, answer `yes`, then schedule it:
+Run it once by hand and answer `yes`. Then open Command Prompt **as administrator** and run:
 
 ```bat
-schtasks /Create /SC HOURLY /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
+schtasks /Create /SC ONLOGON /DELAY 0060:00 /TN timeManagerBackup /TR "\"%USERPROFILE%\timemanager-pull.cmd\""
 ```
 
-It runs within an hour of logging in, then hourly. On a laptop, open **Task Scheduler**, the task's
+It runs once, one hour after you sign in. On a laptop, open **Task Scheduler**, the task's
 **Properties > Conditions**, and untick "Start the task only if the computer is on AC power".
 
-Each day keeps one file, updated during the day. Check the folder once a week for a recent file.
+Each day with a boot keeps one file. If a download fails (for example, no internet), it tries again only
+at the next boot, so check the folder once a week for a recent file.
 
 ### Restoring from your copy
 
