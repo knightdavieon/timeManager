@@ -2,6 +2,10 @@
 Current batch: 12 (v1.0.1, security)
 
 ## To do
+- [ ] F24 (frontend) Apply the chosen design
+- [ ] F25 (frontend) Grouped side menu
+- [ ] F26 (frontend) Owner dashboard
+- [ ] F27 (frontend) Print timesheets
 
 ## In progress
 ## Review
