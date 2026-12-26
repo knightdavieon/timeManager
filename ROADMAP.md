@@ -32,6 +32,9 @@ Open revision questions (pay):
 - Domain and HTTPS, backups, Telegram bot setup
 - Offline test on the real tablet
 
+## Later: front end redesign (only after v1 is deployed)
+- Material Design 3 (with HIG basics for touch and clarity), cafe look. Mockups first.
+
 ## Release rules
 - Build only what the current milestone needs.
 - New ideas go to the backlog. Adding one to a milestone needs the owner's approval.
