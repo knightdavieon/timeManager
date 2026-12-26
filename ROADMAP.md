@@ -18,10 +18,10 @@ Deferred: domain, backups, offline test on the real tablet (after production dep
 Status: all features built. Next: owner tests, then revisions, then the v1.0.0 tag.
 
 Open revision questions (pay):
-- Two shifts on one date, work on a holiday that is also a rest day, work on approved leave,
-  shifts that overlap the next day: pay stays pending.
-- Regular holiday not worked pays only its percent (0 by default).
-- Any rest day work pays the full daily rate.
+- Two shifts on one date, work on approved leave, shifts that overlap the next day:
+  pay stays pending.
+- Settled by the owner: no pay for days not worked; holidays pay the normal daily rate
+  (keep all percents at 0).
 - Leaving mid-shift and returning is not counted as short.
 - Changing settings or backdating a rate changes past cutoffs.
 - An auto-closed day from an ended cutoff can stay pending for good.
