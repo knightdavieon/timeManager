@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.1.0 (not released)
+## 1.2.0 (not released)
+- New cafe design on all screens, grouped owner menu
+- Owner dashboard
+- Print timesheets or save as PDF: full details, or a staff view without money
+
+Roll back to v1.1.0: check out `v1.1.0`, rebuild `web` and copy it to the web folder. No server or
+database change.
+
+## 1.1.0
 - Wrong password attempts are limited
 - The API accepts connections only from its own server (`HOST` setting)
 - Owners can change their password; server command resets a forgotten one
