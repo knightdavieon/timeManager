@@ -42,6 +42,12 @@ const LOGO_SIGNATURES: Record<string, string> = { 'image/png': 'iVBORw0KGgo', 'i
 const MAX_PIN_FAILURES = 5;
 const PIN_FAILURE_WINDOW_MS = 5 * 60_000;
 
+/** Wrong passwords per email. The mock has one address, so both limits count the same failures. */
+const LOGIN_LIMITS = [
+  { max: 5, windowMs: 15 * 60_000 },
+  { max: 20, windowMs: 60 * 60_000 },
+];
+
 function seedUsers(): MockUser[] {
   return [
     { id: 'u-owner', name: 'Olivia Owner', role: 'owner', active: true, ...MOCK_CREDENTIALS.owner },
@@ -174,6 +180,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   let nextId = 1;
   const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
   let pinFailures: number[] = [];
+  const loginFailures = new Map<string, number[]>();
 
   function requireDevice(req: ApiRequest): void {
     if (
@@ -349,8 +356,16 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         if (!email || !password) {
           throw new ApiError(400, 'VALIDATION_ERROR', 'Email and password are required.');
         }
-        const u = users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+        const address = email.trim().toLowerCase();
+        const now = Date.now();
+        const failures = loginFailures.get(address) ?? [];
+        // Checked before the password, so the right one is refused too.
+        if (LOGIN_LIMITS.some(({ max, windowMs }) => failures.filter((t) => now - t < windowMs).length >= max)) {
+          throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts.');
+        }
+        const u = users.find((x) => x.email.toLowerCase() === address);
         if (!u || u.password !== password) {
+          loginFailures.set(address, [...failures, now]);
           throw new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email or password.');
         }
         if (!u.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account has been disabled.');
