@@ -3,7 +3,7 @@ import { prisma } from './db';
 import { ApiError } from './errors';
 import { toTimeEntryDtos } from './late';
 import { addDays, cutoffOf, manilaDate } from './manila';
-import { datesBetween, workOutDays, type PayDay } from './payRules';
+import { datesBetween, restDayLimit, workOutDays, type PayDay } from './payRules';
 import { centavos, getPaySettings, type PayRules } from './paySettings';
 import { runExclusive } from './queue';
 import { toShiftDto } from './serialize';
@@ -62,6 +62,7 @@ async function workOutCutoff({ from, to }: Cutoff, rules: PayRules, staffId?: st
       leaveRequests: { where: { status: 'approved', fromDate: { lte: to }, toDate: { gte: from } } },
       rates: { where: { effectiveFrom: { lte: to } } },
       shortDecisions: { where: { date: { gte: from, lte: to } } },
+      restDayDecisions: { where: { date: { gte: from, lte: to } } },
     },
   });
   const dates = datesBetween(from, to);
@@ -80,6 +81,7 @@ async function workOutCutoff({ from, to }: Cutoff, rules: PayRules, staffId?: st
       leave: s.leaveRequests,
       rates: s.rates,
       decisions: s.shortDecisions,
+      restDayDecisions: s.restDayDecisions,
     }),
   }));
 }
@@ -145,21 +147,41 @@ export async function payrollReport(cutoff: Cutoff, rules: PayRules) {
   };
 }
 
+/** One person's day as it is now, for a decision on it. */
+async function workOutDate(staffId: string, date: string): Promise<PayDay> {
+  const rules = await getPaySettings();
+  const [staff] = await workOutCutoff(cutoffOf(date, rules.cutoffDay), rules, staffId);
+  if (!staff) throw new ApiError(404, 'NOT_FOUND', 'Staff member not found');
+  return staff.days.find((d) => d.date === date)!;
+}
+
 export const shortDecisionSchema = z.object({ staffId: z.string().min(1), date: calendarDate, deduct: centavos });
 
 export function decideShortTime(body: z.infer<typeof shortDecisionSchema>, decidedById: string): Promise<void> {
   // In the queue, so that no punch or approval changes the day between the check and the write.
   return runExclusive(async () => {
     const { staffId, date, deduct } = body;
-    const rules = await getPaySettings();
-    const [staff] = await workOutCutoff(cutoffOf(date, rules.cutoffDay), rules, staffId);
-    if (!staff) throw new ApiError(404, 'NOT_FOUND', 'Staff member not found');
-    const day = staff.days.find((d) => d.date === date)!;
+    const day = await workOutDate(staffId, date);
     const shortMinutes = day.shortMinutes - day.offsetMinutes;
     if (!shortMinutes) throw new ApiError(400, 'VALIDATION_ERROR', 'date: has no short time to decide');
     if (day.fullPay === null) throw new ApiError(400, 'VALIDATION_ERROR', 'staffId: has no daily rate for this date');
     if (deduct > day.fullPay) throw new ApiError(400, 'VALIDATION_ERROR', "deduct: must not be more than the day's pay");
     await prisma.shortDecision.create({ data: { staffId, date, deduct, shortMinutes, decidedById } });
+  });
+}
+
+export const restDayDecisionSchema = z.object({ staffId: z.string().min(1), date: calendarDate, pay: centavos });
+
+export function decideRestDay(body: z.infer<typeof restDayDecisionSchema>, decidedById: string): Promise<void> {
+  // In the queue for the same reason as short time.
+  return runExclusive(async () => {
+    const { staffId, date, pay } = body;
+    const day = await workOutDate(staffId, date);
+    if (!day.ownerDecides) throw new ApiError(400, 'VALIDATION_ERROR', 'date: has no rest day work to decide');
+    const limit = restDayLimit(day);
+    if (limit === null) throw new ApiError(400, 'VALIDATION_ERROR', 'staffId: has no daily rate for this date');
+    if (pay > limit) throw new ApiError(400, 'VALIDATION_ERROR', 'pay: must not be more than the full daily rate plus percents');
+    await prisma.restDayDecision.create({ data: { staffId, date, pay, workedMinutes: day.workedMinutes, decidedById } });
   });
 }
 

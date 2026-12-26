@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { decideShortTime, parseCutoff, payrollCsv, payrollReport, shortDecisionSchema } from '../payroll';
+import {
+  decideRestDay, decideShortTime, parseCutoff, payrollCsv, payrollReport, restDayDecisionSchema, shortDecisionSchema,
+} from '../payroll';
 
 export const payrollRouter = Router();
 
@@ -29,6 +31,15 @@ payrollRouter.get('/payroll/export', async (req, res, next) => {
 payrollRouter.post('/payroll/short-decisions', async (req, res, next) => {
   try {
     await decideShortTime(shortDecisionSchema.parse(req.body), req.user!.id);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+payrollRouter.post('/payroll/rest-day-decisions', async (req, res, next) => {
+  try {
+    await decideRestDay(restDayDecisionSchema.parse(req.body), req.user!.id);
     res.status(204).end();
   } catch (err) {
     next(err);

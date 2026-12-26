@@ -89,6 +89,20 @@ While on the earlier build there is no report, and corrections use a cutoff day 
 set. Hours are not affected. After updating again (with `npm run db:deploy`) all settings, holidays,
 rates and decisions are back.
 
+### Rolling back rest day pay
+The migration `20261230000000_rest_day_pay` only adds the table `rest_day_decisions`, so the build
+before it (and v0.9.0) runs on the new database. **Keep the database as it is**; do not drop the
+table or undo the migration.
+1. Note the pay of any cutoff you still need, because the earlier build works it out differently.
+2. Stop the API and copy the database file.
+3. `git checkout` the earlier commit or tag, then in `api/`: `npm ci`, `npx prisma generate`,
+   `npm run build`. Start it. Do not run `prisma migrate dev` or `migrate reset`.
+4. Roll `web/` back with it if it already has the rest day decisions.
+
+While on the earlier build, any work on a rest day pays the full daily rate, also in past cutoffs, and
+decisions on rest days are kept but not used. Hours are not affected. After updating again (with
+`npm run db:deploy`) the decisions count again.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -233,11 +247,19 @@ leaves something open, this is what the code does:
   automatic clock-out would otherwise settle the pay of other days.
 - An unreviewed punch counts for its own date and for any shift it is within 2 hours of.
 - The contract has no pay rule for these, so they are flagged `NEEDS_CHECKING` and no amount is
-  worked out: two shifts on one date, a shift overlapping the next day's, work on approved leave, and
-  work on a holiday that is also a rest day when both percents are above 0.
+  worked out: two shifts on one date, a shift overlapping the next day's, and work on approved leave.
 - `regularHolidayOffPercent` is that share of the daily rate, not added to a full day's pay. It is for
   regular holidays without a shift, work or leave. A missed shift on a holiday stays unpaid.
 - `nightPayPerHour` is paid by the minute. Amounts are rounded to the nearest centavo.
+
+**Rest days**
+- Less than one whole minute of work counts as none and pays 0.
+- On a holiday without a shift both percents are added up: with 30 and 100, a full day pays 230
+  percent of the daily rate and half a day 115.
+- A decision needs a day that is over, has a daily rate and does not need checking. Its `pay` is without
+  night pay, which is added on top, so `pay` in the report can be higher than what was decided.
+- A decision is kept with the minutes it was made for. If those change, or the most the day can pay
+  drops below it, the day is `REST_DAY_UNDECIDED` again. All decisions are kept and the last one counts.
 
 **Short time decisions**
 - A decision is kept with the short time it was made for. If that changes, for example through a

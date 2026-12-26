@@ -72,6 +72,7 @@ describe('settings, holidays and rates', () => {
       ['get', '/pay-settings'], ['put', '/pay-settings'], ['get', '/holidays'], ['post', '/holidays'],
       ['delete', '/holidays/x'], ['put', `/staff/${ana.id}/rate`], ['get', `/staff/${ana.id}/rates`],
       ['get', `/payroll?${RANGE}`], ['get', `/payroll/export?${RANGE}`], ['post', '/payroll/short-decisions'],
+      ['post', '/payroll/rest-day-decisions'],
     ] as const) {
       expectError(await api(method, path, {}, staff), 403, 'FORBIDDEN');
       expect((await request(app)[method](`/api${path}`)).status).toBe(401);
@@ -278,7 +279,7 @@ describe('rest days, holidays and leave', () => {
 
   it('pays the daily rate plus the matching percent', async () => {
     await settings({ ...percents, regularHolidayOffPercent: 40 });
-    await entry('12-01 08:00', '12-01 12:00'); // rest day
+    await entry('12-01 08:00', '12-01 16:00'); // rest day
     await holiday('2026-12-02', 'regular');
     await day('02');
     await holiday('2026-12-03', 'special');
@@ -290,20 +291,23 @@ describe('rest days, holidays and leave', () => {
     const r = await report();
     expect(['01', '02', '03', '04', '05', '06'].map((d) => r.on(d).pay)).toEqual([78_000, 120_000, 90_000, 24_000, 0, 0]);
     expect(r.on('02').holiday).toMatchObject({ date: '2026-12-02', name: 'Feast', type: 'regular' });
-    expect(r.totals).toMatchObject({ restDayMinutes: 240, regularHolidayMinutes: 540, specialHolidayMinutes: 540, overtimeMinutes: 0 });
+    expect(r.totals).toMatchObject({ restDayMinutes: 480, regularHolidayMinutes: 540, specialHolidayMinutes: 540, overtimeMinutes: 0 });
   });
 
-  it('lists a holiday on a rest day in both; two percents at once stay pending', async () => {
+  it('lists a holiday on a rest day in both, and adds both percents', async () => {
     await holiday('2026-12-02', 'regular');
-    await entry('12-02 08:00', '12-02 12:00');
+    await entry('12-02 08:00', '12-02 16:00');
+    await holiday('2026-12-03', 'special');
+    await entry('12-03 08:00', '12-03 12:00');
     let r = await report();
-    expect(r.on('02').pay).toBe(RATE);
-    expect(r.totals).toMatchObject({ restDayMinutes: 240, regularHolidayMinutes: 240 });
+    expect([r.on('02').pay, r.on('03').pay]).toEqual([RATE, RATE / 2]);
+    expect(r.totals).toMatchObject({ restDayMinutes: 720, regularHolidayMinutes: 480, specialHolidayMinutes: 240 });
     await settings({ regularHolidayWorkedPercent: 100 });
     expect((await report()).on('02').pay).toBe(2 * RATE);
     await settings(percents);
     r = await report();
-    expect(r.on('02')).toMatchObject({ pay: null, flags: ['NEEDS_CHECKING'] });
+    expect(r.on('02')).toMatchObject({ pay: 138_000, flags: [] }); // 100 + 100 + 30 percent
+    expect(r.on('03')).toMatchObject({ pay: 54_000, flags: [] }); // half of 100 + 50 + 30 percent
   });
 
   it('does not pay approved leave or count it as short; work on it needs checking', async () => {
@@ -426,6 +430,122 @@ describe('short time decisions', () => {
     expectError(await decide('2026-12-01', 0, 'nobody'), 404, 'NOT_FOUND');
     await prisma.dailyRate.deleteMany();
     expectError(await decide('2026-12-01', 0), 400, 'VALIDATION_ERROR');
+  });
+});
+
+describe('rest day pay', () => {
+  const decideRest = (pay: unknown, date = '2026-12-01', staffId = ana.id) =>
+    api('post', '/payroll/rest-day-decisions', { staffId, date, pay });
+  /** Work on December 1, which has no shift, from 08:00. */
+  const work = (minutes: number, seconds = 0) => {
+    const clockIn = at('12-01 08:00');
+    const clockOut = new Date(clockIn.getTime() + (minutes * 60 + seconds) * 1000);
+    return prisma.timeEntry.create({ data: { userId: ana.id, clockIn, clockOut } });
+  };
+  const undecided = { pay: null, flags: ['REST_DAY_UNDECIDED'] };
+
+  it.each([
+    [0, 0, 0], [1, null, null], [239, null, null], [240, 30_000, 39_000], [479, 30_000, 39_000],
+    [480, 60_000, 78_000], [700, 60_000, 78_000],
+  ])('for %i minutes is %s, and %s with 30 percent', async (minutes, pay, withPercent) => {
+    await work(minutes, 59); // seconds do not make a minute
+    const flags = pay === null ? ['REST_DAY_UNDECIDED'] : [];
+    const r = await report();
+    expect(r.on('01')).toMatchObject({ workedMinutes: minutes, shortMinutes: 0, overtimeMinutes: 0, pay, flags });
+    expect(r.totals).toMatchObject({ restDayMinutes: minutes, pending: pay === null });
+    await settings({ restDayPercent: 30 });
+    expect((await report()).on('01')).toMatchObject({ pay: withPercent, flags });
+  });
+
+  it("goes by the day's total", async () => {
+    await entry('12-01 08:00', '12-01 10:00');
+    await entry('12-01 13:00', '12-01 14:59');
+    expect((await report()).on('01')).toMatchObject({ workedMinutes: 239, ...undecided });
+    await entry('12-01 18:00', '12-01 18:01');
+    expect((await report()).on('01')).toMatchObject({ workedMinutes: 240, pay: 30_000, flags: [] });
+  });
+
+  it('rounds half a rate with a percent once, to the centavo', async () => {
+    await settings({ restDayPercent: 30 });
+    await api('put', `/staff/${ana.id}/rate`, { dailyRate: 60_001, effectiveFrom: '2026-12-01' });
+    await work(240);
+    expect((await report()).on('01').pay).toBe(39_001); // 39000.65
+  });
+
+  it('adds night pay to the full, half and decided amount', async () => {
+    await settings({ nightPayPerHour: 1000, restDayPercent: 30 });
+    await entry('12-01 15:00', '12-01 23:00'); // 480 minutes, 60 at night
+    await entry('12-02 19:00', '12-02 23:00'); // 240, 60
+    await entry('12-03 21:00', '12-03 23:30'); // 150, 90
+    let r = await report();
+    expect([r.on('01').pay, r.on('02').pay]).toEqual([79_000, 40_000]);
+    expect(r.on('03')).toMatchObject(undecided);
+    expectError(await decideRest(78_001, '2026-12-03'), 400, 'VALIDATION_ERROR');
+    await decideRest(20_000, '2026-12-03').expect(204);
+    r = await report();
+    expect(r.on('03')).toMatchObject({ pay: 21_500, flags: [] });
+    expect(r.totals).toMatchObject({ pay: 140_500, pending: false });
+  });
+
+  it('can be decided from 0 up to the full rate plus percents, and the last decision counts', async () => {
+    await settings({ restDayPercent: 30, specialHolidayWorkedPercent: 50 });
+    await holiday('2026-12-01', 'special');
+    await work(239);
+    for (const bad of [-1, 0.5, '100', undefined, 108_001]) expectError(await decideRest(bad), 400, 'VALIDATION_ERROR');
+    expect((await report()).on('01')).toMatchObject(undecided);
+    for (const pay of [108_000, 0, 12_345]) {
+      await decideRest(pay).expect(204);
+      expect((await report()).on('01')).toMatchObject({ pay, flags: [] });
+    }
+    expect(await prisma.restDayDecision.findMany({ orderBy: { id: 'asc' }, select: { pay: true, workedMinutes: true } })).toEqual(
+      [108_000, 0, 12_345].map((pay) => ({ pay, workedMinutes: 239 })),
+    );
+  });
+
+  it('is asked again when the worked minutes change', async () => {
+    const e = await work(100);
+    const workUntil = (out: string) => prisma.timeEntry.update({ where: { id: e.id }, data: { clockOut: at(`12-01 ${out}`) } });
+    await decideRest(10_000).expect(204);
+    await workUntil('09:41');
+    expect((await report()).on('01')).toMatchObject({ workedMinutes: 101, ...undecided });
+    await decideRest(11_000).expect(204);
+    expect((await report()).on('01')).toMatchObject({ pay: 11_000, flags: [] });
+    await workUntil('12:00');
+    expect((await report()).on('01')).toMatchObject({ pay: 30_000, flags: [] });
+  });
+
+  it('is asked again when the decision is above a lowered limit', async () => {
+    await work(100);
+    await decideRest(RATE).expect(204);
+    await api('put', `/staff/${ana.id}/rate`, { dailyRate: RATE - 1, effectiveFrom: '2026-12-01' });
+    expect((await report()).on('01')).toMatchObject(undecided);
+  });
+
+  it('cannot be decided when there is nothing to decide', async () => {
+    await work(240);
+    await day('02', '09:00'); // has a shift
+    await entry('12-04 08:00', '12-04 09:00', { autoClosed: true });
+    await entry('12-20 08:00', '12-20 09:00'); // today, not over yet
+    for (const date of ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-20', '2026-02-30']) {
+      expectError(await decideRest(0, date), 400, 'VALIDATION_ERROR');
+    }
+    expectError(await decideRest(0, '2026-12-01', 'nobody'), 404, 'NOT_FOUND');
+    expect(await prisma.restDayDecision.count()).toBe(0);
+  });
+
+  it('stays open without a daily rate', async () => {
+    await prisma.dailyRate.deleteMany();
+    await work(100);
+    expect((await report()).on('01')).toMatchObject(undecided);
+    expectError(await decideRest(0), 400, 'VALIDATION_ERROR');
+  });
+
+  it('does not change days with a shift', async () => {
+    await settings({ restDayPercent: 30 });
+    await day('01', '08:00', '10:00');
+    expect((await report()).on('01')).toMatchObject({ workedMinutes: 120, pay: null, flags: ['SHORT_UNDECIDED'] });
+    await decide('2026-12-01', 0).expect(204);
+    expect((await report()).on('01').pay).toBe(RATE);
   });
 });
 

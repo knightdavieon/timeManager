@@ -280,7 +280,7 @@ export interface DailyRate {
   effectiveFrom: string;
 }
 
-export type PayFlag = 'SHORT_UNDECIDED' | 'NEEDS_CHECKING';
+export type PayFlag = 'SHORT_UNDECIDED' | 'REST_DAY_UNDECIDED' | 'NEEDS_CHECKING';
 
 export interface PayrollDay {
   /** Manila date the shift starts on. */
@@ -335,6 +335,13 @@ export interface ShortDecisionInput {
   date: string;
   /** Centavos. 0 pays the full day. */
   deduct: number;
+}
+
+export interface RestDayDecisionInput {
+  staffId: string;
+  date: string;
+  /** Centavos, up to the full daily rate plus the rest day and holiday percents. */
+  pay: number;
 }
 
 export type LogoType = 'image/png' | 'image/jpeg';

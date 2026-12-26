@@ -143,5 +143,5 @@ textarea { font: inherit; color: var(--text); background: var(--surface); width:
 .request-text { overflow-wrap: anywhere; white-space: pre-line; }
 
 .pay-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.short-decision { min-width: 14rem; margin-top: 0.5rem; }
-.short-decision .toolbar { align-items: flex-end; margin-bottom: 0; }
+.pay-decision { min-width: 14rem; margin-top: 0.5rem; }
+.pay-decision .toolbar { align-items: flex-end; margin-bottom: 0; }

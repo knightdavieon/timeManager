@@ -26,6 +26,7 @@ import type {
   PunchIssue,
   PunchResult,
   Shift,
+  RestDayDecisionInput,
   ShortDecisionInput,
   SyncInput,
   TimeEntry,
@@ -164,6 +165,8 @@ export function createApi(
     /** `from` and `to` are the first and last day of one cutoff. */
     payroll: (from: string, to: string) => user<Payroll>('GET', `/payroll${qs({ from, to })}`),
     decideShortTime: (body: ShortDecisionInput) => user<void>('POST', '/payroll/short-decisions', body),
+    /** A later decision replaces it. */
+    decideRestDay: (body: RestDayDecisionInput) => user<void>('POST', '/payroll/rest-day-decisions', body),
     exportPayroll: (from: string, to: string) =>
       transport({
         method: 'GET',
