@@ -41,9 +41,9 @@ function Loaded<T>({ what, load, children }: {
   );
 }
 
-function Widget({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+function Widget({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className={wide ? 'card wide' : 'card'} aria-label={title}>
+    <section className="card" aria-label={title}>
       <h2>{title}</h2>
       {children}
     </section>
@@ -166,7 +166,7 @@ function ThisCutoff({ now }: { now: Date }) {
     [now],
   );
   return (
-    <Widget title="This cutoff" wide>
+    <Widget title="This cutoff">
       <Loaded what="this cutoff" load={load}>
         {(report) => {
           const totals = report.staff.map((p) => p.totals);
@@ -274,7 +274,7 @@ function WeekChart({ now }: { now: Date }) {
   const monday = weekStart(today);
   const load = useCallback((api: Api) => api.timesheet(dayRange(monday, addDays(monday, 6))), [monday]);
   return (
-    <Widget title="Hours this week" wide>
+    <Widget title="Hours this week">
       <Loaded what="hours this week" load={load}>
         {(rows) => {
           const entries = rows.flatMap((r) => r.entries);

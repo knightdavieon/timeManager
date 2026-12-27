@@ -69,6 +69,36 @@ describe('TimeManager look', () => {
     expect(css.match(/@media \((?:min|max)-width/g)).toBeNull();
   });
 
+  it('shows the wood only as a 14px strip along the top', () => {
+    const wood = /--wood: ([^;]*);/.exec(css)?.[1] ?? '';
+    const layers = wood.split(/,\s*(?=repeating-linear-gradient)/);
+    expect(layers).toHaveLength(2);
+    // A size after var(--wood) would reach the last layer only, so every layer has its own.
+    for (const layer of layers) expect(layer).toMatch(/\) top \/ 100% 14px no-repeat$/);
+    const uses = css.match(/[\w-]+: [^;{}]*var\(--wood\)[^;]*;/g) ?? [];
+    expect(uses).toHaveLength(3);
+    for (const use of uses) expect(use).toMatch(/^background: var\(--wood\), var\(--[\w-]+\);$/);
+  });
+
+  it('packs the dashboard cards in columns, and in one column on phones', () => {
+    expect(css).toMatch(/\n\.widgets \{ columns: 20rem;/);
+    expect(css).toMatch(/\.widgets \.card \{[^}]*break-inside: avoid;/);
+    const phone = css.slice(css.lastIndexOf('@media screen and (max-width: 800px)'), css.indexOf('Compact owner'));
+    expect(phone).toContain('.widgets { columns: auto; }');
+  });
+
+  it('makes only mouse screens compact, and leaves the kiosk alone', () => {
+    const start = css.indexOf('@media screen and (min-width: 1001px) and (hover: hover) and (pointer: fine)');
+    expect(start).toBeGreaterThan(0);
+    const compact = css.slice(start, css.indexOf('/* Printed timesheets'));
+    expect(compact).toContain('.navlink { min-height: 30px;');
+    expect(compact).not.toMatch(/kiosk|\.board|\.pin-|\.name-grid|\.punch/);
+    // Rules for bare elements would reach the kiosk too, so each one is tied to .page.
+    expect(compact).not.toMatch(/^ {2}(?:button|input|select|textarea|summary|h1|h2|p|th|td)\b/m);
+    expect(css).toMatch(/\nbutton, \.btn \{[^}]*min-height: 48px;/);
+    expect(css).toMatch(/\n\.navlink \{[^}]*min-height: 48px;/);
+  });
+
   it('names the browser tab TimeManager', () => {
     expect(readFileSync('index.html', 'utf8')).toContain('<title>TimeManager</title>');
   });
