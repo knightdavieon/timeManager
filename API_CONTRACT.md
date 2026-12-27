@@ -385,3 +385,34 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   VERSION_CHANGED (409), ALREADY_SIGNED (409),
   DETAILS_MISSING (409, position, start date or daily rate not set),
   SIGNATURE_REQUIRED (403)
+
+## Documents and signing: decisions (v1.3)
+- Fill-ins: {{name}} (account name), {{position}},
+  {{startDate}}, {{employmentType}}, {{dailyRate}}.
+  Publishing any other {{...}} is VALIDATION_ERROR;
+  the message names it.
+- PUT /documents/:type always takes
+  { title, text, requireResign }.
+- GET/PUT /staff/:id/employment: { position, startDate,
+  employmentType: "probationary"|"regular"|"part-time"|null }
+- dailyRate is the rate on the signing day (Manila), or on
+  the start date if later.
+- GET /me/documents also returns revision (string) and
+  missing: [field]. A missing value shows as "not set yet".
+- POST sign also takes revision. If any filled-in detail or
+  the version changed: VERSION_CHANGED (409).
+- DETAILS_MISSING only for details that document uses.
+- GET /me/signatures -> own signed records, same shape as
+  GET /signatures.
+- GET /signatures/status (owner) -> [ { staffId, staffName,
+  type, status: "signed"|"needs_to_sign", version,
+  signedAt } ] for active staff and published documents;
+  version and signedAt are null if never signed.
+- "Unsigned" for a saved "in" means at punchedAt.
+- While a person's "in" is held NOT_SIGNED, their next punch
+  with a correct PIN is also held, even if they have signed
+  since. This lasts until the time a forgotten clock-out
+  would be closed. Online it returns PUNCH_HELD (409):
+  "Saved for an owner to review. You are not clocked in."
+  It shows as NOT_SIGNED with action "out".
+- Signing never blocks approving held punches or corrections.
