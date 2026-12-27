@@ -145,12 +145,13 @@ For: owners and staff. Priority: must. Board: B24, F30.
 9. Ben's Monday 8:00 AM clock-in is still waiting for review and he forgot to clock out. On Tuesday
    at 8:00 AM he enters his correct PIN: this is a new clock-in, not Monday's clock-out. If he still
    has not signed, he is told to sign first. If he has signed, he is clocked in at 8:00 AM.
-10. The rule in 7 and 8 ends when the app would close a forgotten clock-out: at midnight, or 60
-    minutes after an overnight shift ends. Ben's shift is 10:00 PM to 6:00 AM and his 10:00 PM
+10. The rule in 7, 8, 12 and 13 ends when the app would close a forgotten clock-out: at midnight, or
+    60 minutes after an overnight shift ends. Ben's shift is 10:00 PM to 6:00 AM and his 10:00 PM
     clock-in is waiting for review: his punch at 6:10 AM is saved for review as going home. A punch
     at 7:30 AM is a new clock-in.
-11. Only the one punch after the waiting clock-in is saved for review. Later punches follow the
-    normal rules. Ben's offline 8:00 AM clock-in is waiting for review, and the internet is back:
+11. Only the one punch after a waiting clock-in is saved for review. If it is saved as a clock-out,
+    later punches follow the normal rules. If it is itself a clock-in, see 12.
+    Ben's offline 8:00 AM clock-in is waiting for review, and the internet is back:
     - At 12:00 noon he enters his correct PIN to go to lunch: this punch is saved for review as a
       clock-out, as in 7.
     - At 1:00 PM he comes back and has signed both documents: he is clocked in at 1:00 PM as normal,
@@ -158,6 +159,24 @@ For: owners and staff. Priority: must. Board: B24, F30.
     - If he still has not signed at 1:00 PM, he is not clocked in and is told to sign first.
     - He signed at lunch, and the owner later approves the morning: the timesheet shows 8:00 AM to
       12:00 noon and 1:00 PM to 5:00 PM, 8 hours. Until then, only the afternoon's 4 hours count.
+12. A saved clock-in that waits only because it follows a waiting clock-in also counts as a waiting
+    clock-in, so the punch after it is saved for review too. Ben's offline 8:00 AM clock-in is
+    waiting for review. He signs both documents at 8:30 AM and forgets to clock out for lunch:
+    - At 1:00 PM the tablet is offline and he answers "In": this clock-in is saved for review, even
+      though he has signed.
+    - At 5:00 PM the internet is back and he enters his correct PIN to go home: this punch is saved
+      for review as a clock-out, with the message in 7. He is not clocked in by mistake.
+    - The 5:00 PM punch is a clock-out, so his next punch follows the normal rules.
+13. A punch with no In or Out answer, from someone who had not signed at that time, counts like a
+    waiting clock-in. The tablet is offline at 8:00 AM. Ben, who has not signed, enters his correct
+    PIN and leaves without answering In or Out:
+    - The 8:00 AM punch waits on Punch issues with no answer, as today. The owner chooses in or out
+      when approving it.
+    - At 5:00 PM the internet is back, the 8:00 AM punch is still waiting, and he enters his correct
+      PIN to go home: this punch is saved for review as a clock-out, with the message in 7. This is
+      the same if he signed during the day.
+    - If Ben had already signed before 8:00 AM, this rule does not apply: his 5:00 PM punch follows
+      the normal rules.
 
 Out of scope: a waiting period, exceptions for one person, blocking schedules, hours or requests.
 
@@ -183,6 +202,8 @@ For: owners and staff. Priority: must. Board: B24, F30.
      waits for an owner.
    - Ana had signed and clocks in offline at 8:00 AM. At 8:30 a new version is published that she
      must sign. The tablet reconnects at 9:00: her punch counts as normal.
+   - The exception is a punch that follows one still waiting for review. It can be saved for review
+     even if the person has signed since. See SIGN-4, items 7 to 13.
 
 Out of scope: showing on the offline tablet who has signed.
 
@@ -241,7 +262,8 @@ then, the daily backup in the server guide is the way to save the data.
 ## 3. Owner decisions
 
 All on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
-option A for the lunch break case (18). The owner also approved:
+option A for the lunch break case (18). After the first QA round, the owner approved 19 and 20, which
+add to 3, 16 and 18. The owner also approved:
 
 - the "must" priority for SIGN-1 to SIGN-8;
 - the wording in `API_CONTRACT.md`, section "Documents and signing: decisions (v1.3)".
@@ -265,7 +287,9 @@ option A for the lunch break case (18). The owner also approved:
 | 15 | The NDA lasts 2 years after employment ends. | SIGN-1 |
 | 16 | If he signs during the day while his clock-in is waiting for review, the punch to go home is still saved for review. | SIGN-4 |
 | 17 | The next punch counts as going home only until the app would close a forgotten clock-out. After that it is a new clock-in. | SIGN-4 |
-| 18 | Lunch break: only the one punch after the waiting clock-in is saved for review. Later punches follow the normal rules. | SIGN-4 |
+| 18 | Lunch break: only the one punch after the waiting clock-in is saved for review. Later punches follow the normal rules. Decision 19 covers a second saved clock-in. | SIGN-4 |
+| 19 | A saved clock-in that waits only because it follows a waiting clock-in also counts as a waiting clock-in. The punch after it is saved for review too. | SIGN-4 |
+| 20 | A punch with no In or Out answer, from someone who had not signed at that time, counts like a waiting clock-in. The next punch is saved for review too. | SIGN-4 |
 
 ## 4. Before the owner publishes
 
