@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { ApiError } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { assertStaff } from '../staff';
 import { centavos, getPaySettings, paySettingsSchema } from '../paySettings';
 import { calendarDate } from '../validation';
 
@@ -16,12 +17,6 @@ const yearSchema = z.object({ year: z.string().regex(/^\d{4}$/, 'must be a year 
 const rateSchema = z.object({ dailyRate: centavos.min(1), effectiveFrom: calendarDate });
 
 const toRateDto = ({ id, staffId, dailyRate, effectiveFrom }: DailyRate) => ({ id, staffId, dailyRate, effectiveFrom });
-
-async function assertStaff(id: string) {
-  if (!(await prisma.user.count({ where: { id, role: 'staff' } }))) {
-    throw new ApiError(404, 'NOT_FOUND', 'Staff member not found');
-  }
-}
 
 /** Pay settings, holidays and daily rates. */
 export const paySettingsRouter = Router();

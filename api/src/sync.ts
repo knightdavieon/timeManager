@@ -1,15 +1,18 @@
 import { z } from 'zod';
 import { prisma } from './db';
-import { planPunch } from './applyPunch';
+import { planPunch, type PunchPlan } from './applyPunch';
 import { pinSchema, verifyPassword } from './auth';
 import { CLOCK_TOLERANCE_MS, flagsFor } from './flags';
+import { logText } from './errors';
 import { decryptPin } from './pinKey';
 import { runExclusive } from './queue';
+import { followsHeldClockIn, hasSignedAt } from './signingRule';
 import { isoDateTime, punchId } from './validation';
 
 export type HeldReason =
   | 'WRONG_PIN'
   | 'NO_ACTION'
+  | 'NOT_SIGNED'
   | 'UNMATCHED'
   | 'OVERLAP'
   | 'STAFF_INACTIVE'
@@ -74,6 +77,16 @@ async function failedCheck(
   return null;
 }
 
+/**
+ * Whether the signing rule holds a punch that passed the other checks. `fits` is whether it can be
+ * applied to the entries: a clock-out that closes a real entry is never held.
+ */
+async function heldBySigning({ staffId, action, punchedAt }: SavedPunch, fits: boolean): Promise<boolean> {
+  if (action === 'in' && !(await hasSignedAt(staffId, punchedAt))) return true;
+  if (action === 'out' && fits) return false;
+  return followsHeldClockIn(staffId, punchedAt);
+}
+
 /** Stores the ids it returns before returning them. The rest must stay on the tablet. */
 export function syncPunches(
   deviceId: string,
@@ -114,9 +127,12 @@ export function syncPunches(
 
       const record = toRecord(punch);
       const reason = await reasonToHold(punch, receivedAt, checkPin);
-      const plan = reason
-        ? { held: reason }
-        : await planPunch(record, (after, until) => findOut(punch.staffId, after, until));
+      let plan: PunchPlan<ReturnType<typeof toRecord>> | { held: HeldReason };
+      if (reason) plan = { held: reason };
+      else {
+        plan = await planPunch(record, (after, until) => findOut(punch.staffId, after, until));
+        if (await heldBySigning(punch, !('held' in plan))) plan = { held: 'NOT_SIGNED' };
+      }
       if ('held' in plan) {
         await prisma.kioskPunch.create({ data: { ...record, reason: plan.held, status: 'open' } });
         return true;
@@ -137,7 +153,7 @@ export function syncPunches(
         else kept++;
       } catch (err) {
         kept++;
-        console.error('Saved punch not stored, left on the tablet:', err instanceof Error ? err.message : 'unknown');
+        console.error('Saved punch not stored, left on the tablet:', logText(err));
       }
     }
 
