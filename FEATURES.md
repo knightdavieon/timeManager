@@ -149,6 +149,15 @@ For: owners and staff. Priority: must. Board: B24, F30.
     minutes after an overnight shift ends. Ben's shift is 10:00 PM to 6:00 AM and his 10:00 PM
     clock-in is waiting for review: his punch at 6:10 AM is saved for review as going home. A punch
     at 7:30 AM is a new clock-in.
+11. Only the one punch after the waiting clock-in is saved for review. Later punches follow the
+    normal rules. Ben's offline 8:00 AM clock-in is waiting for review, and the internet is back:
+    - At 12:00 noon he enters his correct PIN to go to lunch: this punch is saved for review as a
+      clock-out, as in 7.
+    - At 1:00 PM he comes back and has signed both documents: he is clocked in at 1:00 PM as normal,
+      even if no owner has reviewed the morning yet. At 5:00 PM he clocks out as normal.
+    - If he still has not signed at 1:00 PM, he is not clocked in and is told to sign first.
+    - He signed at lunch, and the owner later approves the morning: the timesheet shows 8:00 AM to
+      12:00 noon and 1:00 PM to 5:00 PM, 8 hours. Until then, only the afternoon's 4 hours count.
 
 Out of scope: a waiting period, exceptions for one person, blocking schedules, hours or requests.
 
@@ -231,7 +240,8 @@ then, the daily backup in the server guide is the way to save the data.
 
 ## 3. Owner decisions
 
-All on **2026-12-27**. The owner chose the recommended option for all 17 questions, and approved:
+All on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
+option A for the lunch break case (18). The owner also approved:
 
 - the "must" priority for SIGN-1 to SIGN-8;
 - the wording in `API_CONTRACT.md`, section "Documents and signing: decisions (v1.3)".
@@ -255,6 +265,7 @@ All on **2026-12-27**. The owner chose the recommended option for all 17 questio
 | 15 | The NDA lasts 2 years after employment ends. | SIGN-1 |
 | 16 | If he signs during the day while his clock-in is waiting for review, the punch to go home is still saved for review. | SIGN-4 |
 | 17 | The next punch counts as going home only until the app would close a forgotten clock-out. After that it is a new clock-in. | SIGN-4 |
+| 18 | Lunch break: only the one punch after the waiting clock-in is saved for review. Later punches follow the normal rules. | SIGN-4 |
 
 ## 4. Before the owner publishes
 
