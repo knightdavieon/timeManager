@@ -1,0 +1,49 @@
+This agreement is made on the date signed below between [Café legal name], [address], represented by
+[owner name] (the "Café"), and {{name}} (the "Employee").
+
+1. Position and start
+- Position: {{position}}
+- Start date: {{startDate}}
+- Type: [probationary / regular / part-time]. If probationary, it lasts [number, not more than 6]
+  months. The standards for becoming regular are: [list them; explain them on the first day].
+
+2. Duties
+Prepare and serve orders, handle payments honestly, keep the work area clean, follow food safety
+and hygiene rules, care for Café equipment, and do related tasks reasonably assigned.
+
+3. Schedule and attendance
+- Work days, hours and rest day follow the posted shift schedule.
+- Clock in and out yourself on the Café tablet with your own PIN. Never share your PIN or clock
+  in for someone else.
+- Tell an owner as soon as possible if you will be late or absent.
+- Forgotten or wrong punches must be reported through a correction request within the same
+  cut-off.
+
+4. Pay
+- Daily rate: PHP {{dailyRate}}.
+- Cut-offs: 1st to 15th, and 16th to the end of the month. Pay date: [days].
+
+5. Leave
+Unpaid leave must be requested ahead and approved by an owner. Leave required by law applies.
+
+6. Conduct
+- Treat customers and co-workers with respect.
+- No theft, dishonesty, harassment, violence, or being under the influence at work.
+- Follow dress, grooming and phone-use rules: [details].
+
+7. Confidentiality
+The Employee will sign and follow the separate Non-Disclosure Agreement.
+
+8. Discipline and ending employment
+Discipline and dismissal follow the just or authorized causes and the due process required by
+Philippine law. An Employee who resigns gives 30 days' written notice, unless the law allows less.
+Café property is returned on the last day.
+
+9. Personal data
+The Café records the Employee's name, attendance, schedule, leave and pay details to run the
+business and meet legal duties, and protects them as the Data Privacy Act of 2012 requires. The
+Employee may ask to see or correct this information.
+
+10. General
+Philippine law applies. Nothing here takes away a right the law gives the Employee. Changes must
+be in writing.

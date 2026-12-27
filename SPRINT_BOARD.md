@@ -2,6 +2,9 @@
 Current batch: 12 (v1.0.1, security)
 
 ## To do
+- [ ] B24 (backend) Documents, signing, clock-in rule
+- [ ] F29 (frontend) Staff signing on their phone
+- [ ] F30 (frontend) Owner documents, signed copies
 
 ## In progress
 ## Review
