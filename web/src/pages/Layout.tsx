@@ -65,7 +65,7 @@ export function Layout({ nav }: { nav: NavGroup[] }) {
       </header>
       <main id="content" tabIndex={-1}>
         <div className="wrap">
-          <p className="muted no-print">{formatManilaDate(new Date())}. All times are Manila time.</p>
+          <p className="muted no-print page-date">{formatManilaDate(new Date())}. All times are Manila time.</p>
           <Outlet />
         </div>
       </main>

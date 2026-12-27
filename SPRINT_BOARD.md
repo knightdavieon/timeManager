@@ -9,6 +9,7 @@ Current batch: 12 (v1.0.1, security)
 - [ ] F25 (frontend) Grouped side menu
 - [ ] F26 (frontend) Owner dashboard
 - [ ] F27 (frontend) Print timesheets
+- [ ] F28 (frontend) Wood strip fix, compact desktop, packed dashboard cards
 
 ## Done
 - [x] B20 (backend) Rest day full, half and undecided pay
