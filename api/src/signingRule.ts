@@ -22,14 +22,26 @@ export async function hasSignedAt(staffId: string, at: Date): Promise<boolean> {
 
 /**
  * Whether a punch at `at` is the first one after a clock-in still held as NOT_SIGNED, and early
- * enough to be its clock-out. Such a punch is held too. Call it inside runExclusive.
+ * enough to be its clock-out. Such a punch is held too. An unanswered punch (NO_ACTION) of someone
+ * unsigned at that time counts as such a clock-in, unless the owner has answered "out".
+ * Call it inside runExclusive.
  */
 export async function followsHeldClockIn(staffId: string, at: Date): Promise<boolean> {
   const held = await prisma.kioskPunch.findFirst({
-    where: { staffId, action: 'in', reason: 'NOT_SIGNED', status: 'open', punchedAt: { lt: at } },
+    where: {
+      staffId,
+      status: 'open',
+      punchedAt: { lt: at },
+      OR: [
+        { reason: 'NOT_SIGNED', action: 'in' },
+        { reason: 'NO_ACTION', action: { not: 'out' } },
+      ],
+    },
     orderBy: { punchedAt: 'desc' },
   });
   if (!held) return false;
+  // Signed by then: a normal punch, which is also the one punch after any earlier held clock-in.
+  if (held.reason === 'NO_ACTION' && (await hasSignedAt(staffId, held.punchedAt))) return false;
   const { dueAt } = await closingRule({ userId: staffId, clockIn: held.punchedAt });
   if (at >= dueAt) return false;
 

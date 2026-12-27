@@ -277,6 +277,9 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   record is never held, and wrong PINs do not count as the next punch.
 - Online that punch is stored as `out`, also without an id from the tablet. A saved punch keeps the
   In or Out that was chosen on the tablet; if it is an In, the punch after it is held too.
+- An open `NO_ACTION` punch of someone unsigned at its `punchedAt` counts like a held clock-in, also
+  when its PIN could not be checked, as that is not stored. It stops counting once the owner has
+  answered "out", even if that approval was a `PUNCH_CONFLICT`.
 
 ## Correction and leave requests
 - Both take the PIN in the request, checked by the same code and with the same lockout count as

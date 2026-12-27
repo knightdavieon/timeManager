@@ -232,6 +232,134 @@ describe('the punch after a held clock-in (SIGN-4)', () => {
     expect(await punchAt('11 17:00')).toBe('PUNCH_HELD'); // going home, after that clock-in
     expect(await punchAt('11 17:05')).toBe('in');
   });
+
+  it('a saved clock-in held only for following a held one holds the punch after it, and no more', async () => {
+    await heldIn('10 08:00');
+    setNow('10 08:30');
+    await sign();
+    const again = saved('in', '10 13:00');
+    setNow('10 13:01');
+    await sync(again);
+    expect(await punchAt('10 17:00')).toBe('PUNCH_HELD');
+    expect(await held()).toEqual([
+      ['in', at('10 08:00'), 'NOT_SIGNED', 'open'],
+      ['in', at('10 13:00'), 'NOT_SIGNED', 'open'],
+      ['out', at('10 17:00'), 'NOT_SIGNED', 'open'],
+    ]);
+    expect(await spans()).toEqual([]);
+    expect(await punchAt('10 18:00')).toBe('in');
+  });
+
+  it('the same when all of them were saved offline', async () => {
+    setNow('10 08:30');
+    await sign();
+    setNow('10 19:00');
+    await sync(saved('in', '10 08:00'), saved('in', '10 13:00'), saved('out', '10 17:00'), saved('in', '10 18:00'));
+    expect((await held()).map((h) => [h[0], h[2]])).toEqual([
+      ['in', 'NOT_SIGNED'], ['in', 'NOT_SIGNED'], ['out', 'NOT_SIGNED'],
+    ]);
+    expect(await spans()).toEqual([[at('10 18:00'), null]]);
+  });
+});
+
+describe('the punch after an unanswered one (SIGN-4)', () => {
+  beforeEach(publishBoth);
+  /** Ben's punch without an answer, received a minute later. */
+  async function unanswered(time: string, pin = PIN) {
+    const p = saved('unknown', time, pin);
+    setNow(time);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sync(p);
+    return p;
+  }
+  const answer = (id: string, action: string) => asOwner('post', `/punch-issues/${id}/approve`, { action });
+
+  it.each([false, true])('is held as a clock-out, and both count once approved (signed since: %s)', async (signs) => {
+    const p = await unanswered('10 08:00');
+    setNow('10 08:30');
+    if (signs) await sign();
+    expect(await punchAt('10 12:00', { pin: '1111' })).toBe('INVALID_PIN'); // does not use up the rule
+    const id = randomUUID();
+    expect(await punchAt('10 17:00', { id })).toBe('PUNCH_HELD');
+    expect(await held()).toEqual([
+      ['unknown', at('10 08:00'), 'NO_ACTION', 'open'], ['out', at('10 17:00'), 'NOT_SIGNED', 'open'],
+    ]);
+    expect(await spans()).toEqual([]);
+    expect(await punchAt('10 17:05')).toBe(signs ? 'in' : 'SIGNATURE_REQUIRED'); // only that one
+    if (signs) return;
+    expect((await answer(p.id, 'in')).status).toBe(204);
+    expect((await approve(id)).status).toBe(204);
+    expect(await minutes()).toBe(540);
+  });
+
+  it.each(['in', 'out'])('is held when it is a saved "%s", also in the same request', async (action) => {
+    setNow('10 08:30');
+    await sign();
+    setNow('10 18:00');
+    await sync(saved('unknown', '10 08:00'), saved(action, '10 17:00'));
+    expect((await held()).map((h) => [h[0], h[2]])).toEqual([['unknown', 'NO_ACTION'], [action, 'NOT_SIGNED']]);
+    expect(await spans()).toEqual([]);
+  });
+
+  it('is normal if he had signed before the unanswered one', async () => {
+    setNow('10 07:00');
+    await sign();
+    await unanswered('10 08:00');
+    expect(await punchAt('10 17:00')).toBe('in');
+  });
+
+  it('is normal if the documents were published after the unanswered one', async () => {
+    await prisma.documentVersion.updateMany({ where: { type: 'nda' }, data: { publishedAt: at('10 09:00') } });
+    await unanswered('10 08:00');
+    setNow('10 10:00');
+    await sign();
+    expect(await punchAt('10 17:00')).toBe('in');
+  });
+
+  it('is normal after one with a wrong PIN', async () => {
+    await unanswered('10 08:00', '1111');
+    setNow('10 08:30');
+    await sign();
+    expect(await punchAt('10 17:00')).toBe('in');
+  });
+
+  it('is normal from midnight', async () => {
+    await unanswered('10 08:00');
+    setNow('10 08:30');
+    await sign();
+    expect(await punchAt('11 00:00')).toBe('in');
+  });
+
+  it('is held until midnight', async () => {
+    await unanswered('10 08:00');
+    setNow('10 08:30');
+    await sign();
+    expect(await punchAt('10 23:59')).toBe('PUNCH_HELD');
+  });
+
+  it('is normal once the owner has decided', async () => {
+    const a = await unanswered('10 08:00');
+    await asOwner('post', `/punch-issues/${a.id}/reject`);
+    expect(await punchAt('10 09:00')).toBe('SIGNATURE_REQUIRED');
+    const b = await unanswered('10 10:00');
+    expect((await answer(b.id, 'in')).status).toBe(204);
+    expect(await punchAt('10 17:00')).toBe('out');
+  });
+
+  it('is normal once the owner answered "out", although that did not fit', async () => {
+    const p = await unanswered('10 08:00');
+    setNow('10 08:30');
+    await sign();
+    expect((await answer(p.id, 'out')).body.error.code).toBe('PUNCH_CONFLICT');
+    expect(await punchAt('10 17:00')).toBe('in');
+  });
+
+  it('never holds the clock-out of someone who really is clocked in', async () => {
+    await prisma.timeEntry.create({ data: { userId: ben.id, clockIn: at('10 07:00'), clockInReceivedAt: at('10 07:00') } });
+    await unanswered('10 08:00');
+    expect(await punchAt('10 12:00')).toBe('out');
+    expect(await spans()).toEqual([[at('10 07:00'), at('10 12:00')]]);
+  });
 });
 
 describe('saved clock-ins (SIGN-5)', () => {
