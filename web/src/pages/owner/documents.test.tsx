@@ -200,9 +200,13 @@ describe('punches held for a missing signature', () => {
       (req) => (req.path === '/punch-issues' ? [held, { ...held, id: '2', action: 'out', punchedAt: '2027-01-10T09:00:00Z' }] : undefined),
       'punch-issues',
     );
-    expect(await screen.findByRole('row', { name: /Clock in/ })).toHaveTextContent(/had not signed their documents at the time/);
+    expect(await screen.findByRole('row', { name: /Clock in/ })).toHaveTextContent(
+      'This person had not signed, or an earlier punch of theirs was still waiting for review. You can approve it even if they have not signed.',
+    );
     await waitFor(() =>
-      expect(screen.getByRole('row', { name: /Clock out/ })).toHaveTextContent(/approve it first/),
+      expect(screen.getByRole('row', { name: /Clock out/ })).toHaveTextContent(
+        'Their punch before this one was held because they had not signed their documents. If it is still waiting, approve it first.',
+      ),
     );
   });
 });

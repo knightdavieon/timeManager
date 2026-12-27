@@ -17,7 +17,7 @@ const REASON_TEXT: Record<PunchIssueReason, string> = {
   NO_ACTION: 'Nobody answered In or Out on the tablet. Ask this person which one it was.',
   OVERLAP: 'It would overlap other hours already recorded for this person.',
   NOT_SIGNED:
-    'This person had not signed their documents at the time of this clock in. You can approve it even if they have not signed.',
+    'This person had not signed, or an earlier punch of theirs was still waiting for review. You can approve it even if they have not signed.',
 };
 
 /** Nobody answered on the tablet, so the owner chooses, and may choose again while the punch is open. */
@@ -28,7 +28,7 @@ function reasonText(issue: PunchIssue): string {
     return `Nobody answered In or Out on the tablet. ${ANSWER_TEXT[issue.action]} was chosen on this page.`;
   }
   if (issue.reason === 'NOT_SIGNED' && issue.action === 'out') {
-    return 'Their clock in before this one was held because they had not signed their documents. If that clock in is still waiting, approve it first.';
+    return 'Their punch before this one was held because they had not signed their documents. If it is still waiting, approve it first.';
   }
   return REASON_TEXT[issue.reason] ?? 'This punch needs a check.';
 }
