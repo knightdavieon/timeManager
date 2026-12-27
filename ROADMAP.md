@@ -45,6 +45,8 @@ Open revision questions (pay):
 
 ## Next release, after v1.3 (moved by the owner 2026-12-27)
 - Manual database backup button: owners only, password asked again
+- Unanswered In/Out after a waiting clock-in: save the person's next punch for owner review too,
+  even if they have signed since (owner decision 2026-12-27; needs contract wording first)
 
 ## Release rules
 - Build only what the current milestone needs.
