@@ -4,7 +4,7 @@ This agreement is made on the date signed below between [Café legal name], [add
 1. Position and start
 - Position: {{position}}
 - Start date: {{startDate}}
-- Type: [probationary / regular / part-time]. If probationary, it lasts [number, not more than 6]
+- Type: {{employmentType}}. If probationary, it lasts [number, not more than 6]
   months. The standards for becoming regular are: [list them; explain them on the first day].
 
 2. Duties
