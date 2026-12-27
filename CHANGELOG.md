@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.2.0 (not released)
+## 1.2.1 (not released)
+- Fixed: wood plank lines ran down the side menu, kiosk header and login card
+- More compact screens on computers; dashboard cards pack closely
+
+Roll back to v1.2.0: check out `v1.2.0`, rebuild `web` and copy it to the web folder.
+
+## 1.2.0
 - New cafe design on all screens, grouped owner menu
 - Owner dashboard
 - Print timesheets or save as PDF: full details, or a staff view without money
