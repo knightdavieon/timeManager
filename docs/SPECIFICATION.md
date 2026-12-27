@@ -44,7 +44,8 @@ historical records remain available to owners.
 
 - The API stores time as ISO 8601 UTC.
 - The app displays time in Asia/Manila.
-- The kiosk uses server time, not the tablet clock.
+- Online punches use server time. Punches saved offline use the tablet clock, and are
+  marked if that clock looks wrong.
 - A staff member can have only one open time entry at a time.
 
 ### Security and privacy
@@ -97,29 +98,28 @@ historical records remain available to owners.
 responses, roles, and existing error codes. This document explains product
 behavior; it does not replace the contract.
 
-## Approved follow-up rules — pending contract and implementation work
+## Built since the first version
 
-The owner has approved these rules. They are not yet part of
-`API_CONTRACT.md` and must be implemented in a future batch before being
-considered live behavior.
+Exact rules are in `API_CONTRACT.md`; releases are in `CHANGELOG.md`.
 
-- When an owner resets a **staff** password, all existing sessions for that
-  staff member are invalidated.
-- A staff member must be clocked out before they can be deactivated.
-- A time entry still open at midnight Asia/Manila is automatically closed at
-  midnight and marked for owner review.
-- Date selections represent full Asia/Manila calendar days. Ranges include the
-  start boundary and exclude the end boundary.
-- An overnight shift is shown on the day it begins and marked as continuing
-  overnight. Actual worked minutes are split across the affected Manila days
-  in reports.
-- Future contract errors to add: `INVALID_CURRENT_PASSWORD`,
-  `CANNOT_DEACTIVATE_SELF`, `PAIRING_CODE_INVALID`, `PAIRING_CODE_EXPIRED`,
-  and `PAIRING_CODE_USED`.
+- **Account safety:** resetting a staff password ends that person's sessions. A staff
+  member must be clocked out before they can be deactivated. Wrong password attempts
+  are limited.
+- **Time records:** forgotten clock-outs are closed automatically and marked. Dates are
+  full Manila days, and overnight hours are split across the days they fall on.
+- **Offline kiosk:** punches are saved on the tablet and sent later. Unclear ones wait
+  for an owner on the punch issues page.
+- **Requests from the tablet:** corrections and unpaid leave, approved by an owner.
+- **Pay:** settings, holidays, daily rates, rest day pay, and a cutoff report for owners.
+  The CSV export has hours only.
+- **Alerts:** missed clock-out by Telegram, off until it is set up.
+- **Screens:** bulk scheduling, logo, owner dashboard and printed timesheets.
 
-## Not in the current v1 scope
+## Approved, not built yet
 
-- Owner correction of missed or incorrect punches.
-- Alerts for unusual or long-open punches.
-- Selfie capture, phone QR clocking, pay rates, payroll export, breaks, shift
-  swaps, notifications, and email password recovery.
+- Contract and NDA signing on the staff member's own phone, required before clocking in
+  once both documents are published (v1.3).
+
+## Not in scope
+
+See the backlog in `ROADMAP.md`.
