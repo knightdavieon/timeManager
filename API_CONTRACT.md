@@ -346,3 +346,42 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   in 15 minutes for one email from one address, or 20 wrong passwords in an
   hour for one email from anywhere. While blocked, the right password is
   also refused.
+
+## Documents and signing
+
+- Two documents: "contract" and "nda". Owner: GET /documents,
+  PUT /documents/:type { title, text }. Publishing saves a new version.
+  Text with unfilled [brackets] is refused.
+- Text may use {{name}} {{position}} {{startDate}} {{dailyRate}}.
+  Owner sets PUT /staff/:id/employment { position, startDate }.
+- Staff: GET /me/documents shows their filled-in text and status.
+  POST /me/documents/:type/sign { version, fullName, address,
+  signature: PNG, max 200 KB }.
+- The exact signed text, signature and time are kept and never change.
+  Owner can view and print them.
+- After both documents are published, staff who have not signed cannot
+  clock in (SIGNATURE_REQUIRED). Clocking out always works.
+- A saved offline "in" from someone unsigned is held for owner review
+  (NOT_SIGNED), not lost.
+- A new version asks staff to sign again only if the owner ticks that
+  option when publishing.
+
+## Documents and signing: details
+
+- GET /documents -> [ { type, title, text, version, publishedAt } ]
+  Before publishing: the approved starting text, version 0,
+  publishedAt null.
+- PUT /documents/:type { title, text, requireResign } -> the saved
+  document. requireResign is true or false.
+- GET /staff/:id/employment -> { position, startDate } (null if unset)
+  PUT returns the same.
+- GET /me/documents -> [ { type, title, text, version,
+  status: "unpublished"|"to_sign"|"signed", signedAt } ]
+- POST sign -> 204
+- GET /signatures?staffId= (owner) -> [ { id, staffId, staffName, type,
+  version, title, text, fullName, address, signature, signedAt } ]
+- signature is base64 PNG.
+- Errors: VALIDATION_ERROR (400), NOT_FOUND (404),
+  VERSION_CHANGED (409), ALREADY_SIGNED (409),
+  DETAILS_MISSING (409, position, start date or daily rate not set),
+  SIGNATURE_REQUIRED (403)
