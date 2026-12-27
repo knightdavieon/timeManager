@@ -417,4 +417,6 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   It shows as NOT_SIGNED with action "out".
   Only that one punch: once it is held, later punches follow the
   normal rules.
+  A saved "in" held this way also counts as a held "in", so the
+  punch after it is held too.
 - Signing never blocks approving held punches or corrections.
