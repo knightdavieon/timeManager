@@ -415,4 +415,6 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   would be closed. Online it returns PUNCH_HELD (409):
   "Saved for an owner to review. You are not clocked in."
   It shows as NOT_SIGNED with action "out".
+  Only that one punch: once it is held, later punches follow the
+  normal rules.
 - Signing never blocks approving held punches or corrections.
