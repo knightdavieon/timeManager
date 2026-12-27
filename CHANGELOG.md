@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 (not released)
+- Owners publish an Employment Agreement and a Non-Disclosure Agreement; staff read and sign them on
+  their own phones
+- Once both are published, staff who have not signed cannot clock in; their saved punches are held
+  for an owner to review
+- Owners set each person's position, start date and employment type, and can view and print signed
+  copies
+
+Update: API and web, with the database update (`npm run db:deploy`). Reload every tablet after the
+update and **before** publishing the documents.
+
+Roll back to v1.2.1: the database update only adds tables. **Keep the database as it is**; the new
+tables hold the only copy of what was signed. Decide open punch issues if you can, stop the API, copy
+the database file, check out `v1.2.1`, then in `api/` run `npm ci`, `npx prisma generate` and
+`npm run build`, and rebuild `web`. Do not run `prisma migrate dev` or `migrate reset`. While rolled
+back, nobody has to sign, and signed documents are kept but cannot be seen.
+
 ## 1.2.1 (not released)
 - Fixed: wood plank lines ran down the side menu, kiosk header and login card
 - More compact screens on computers; dashboard cards pack closely

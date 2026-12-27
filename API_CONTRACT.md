@@ -419,4 +419,6 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   normal rules.
   A saved "in" held this way also counts as a held "in", so the
   punch after it is held too.
+  An unanswered punch from someone unsigned at that time counts
+  like a held "in": the next punch with a correct PIN is held too.
 - Signing never blocks approving held punches or corrections.
