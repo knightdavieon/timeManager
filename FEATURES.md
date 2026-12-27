@@ -7,8 +7,8 @@ and calculation rules are in `API_CONTRACT.md`.
 - **Approved** means the owner agreed to it, and it is not built yet.
 - **Not approved** means it is only an idea. Do not build it.
 
-**Priorities are not approved yet.** They are the PO's proposal, for the owner to approve. All
-people in the examples are made up. All times are Manila time.
+The owner approved the "must" priorities on 2026-12-27. All people in the examples are made up. All
+times are Manila time.
 
 ## 1. Already built (up to v1.2.1)
 
@@ -36,11 +36,11 @@ Agreement on record, without chasing paper.
 **In short:** the owner publishes both documents. Staff read and sign them on their own phones.
 Once both are published, a staff member who has not signed cannot clock in.
 
-The owner's answers of 2026-12-27 are included below and listed in section 3. Some of them need new
-wording in `API_CONTRACT.md` first (section 5). Two new questions are open (section 4).
+The owner's decisions of 2026-12-27 are included below and listed in section 3. The owner also
+approved the wording for them in `API_CONTRACT.md`, section "Documents and signing: decisions (v1.3)".
 
 ### SIGN-1 Owner prepares and publishes the documents
-For: owners. Priority: must (proposed). Board: B24, F30.
+For: owners. Priority: must. Board: B24, F30.
 
 1. Before anything is published, the owner sees two documents, "Employment Agreement" and
    "Non-Disclosure Agreement", with the approved starting text and marked as not published.
@@ -66,7 +66,7 @@ Out of scope: more than two documents, uploading Word or PDF files, bold text or
 taking back a published document.
 
 ### SIGN-2 Owner sets each person's job details
-For: owners. Priority: must (proposed). Board: B24, F30.
+For: owners. Priority: must. Board: B24, F30.
 
 1. The owner sets Ana's position to "Barista", her start date to January 16, 2027 and her employment
    type to "regular". After reloading the page, all three are still there. The types are
@@ -90,7 +90,7 @@ Out of scope: job history, other employment types, and different pay rules for e
 the daily rate here; that stays in Pay settings.
 
 ### SIGN-3 Staff read and sign on their own phone
-For: staff. Priority: must (proposed). Board: B24, F29.
+For: staff. Priority: must. Board: B24, F29.
 
 1. Ana logs in on her phone with a document to sign: she lands on it. My shifts and My hours still
    open from the menu.
@@ -123,7 +123,7 @@ For: staff. Priority: must (proposed). Board: B24, F29.
 Out of scope: signing on the cafe tablet, signing for someone else, email copies, photos of IDs.
 
 ### SIGN-4 No clock-in until both documents are signed
-For: owners and staff. Priority: must (proposed). Board: B24, F30.
+For: owners and staff. Priority: must. Board: B24, F30.
 
 1. Both documents are published and Ben has signed neither. He enters his correct PIN to clock in:
    he is not clocked in, and the tablet says in plain words to sign on his own phone first.
@@ -137,13 +137,23 @@ For: owners and staff. Priority: must (proposed). Board: B24, F30.
 6. Until both documents are published, clocking in works exactly as in v1.2.1.
 7. Ben has not signed, and his offline 8:00 AM clock-in is waiting for review. The internet returns,
    and at 5:00 PM he enters his correct PIN to go home: the 5:00 PM punch is saved on Punch issues
-   with the 8:00 AM one. The tablet says it was saved for an owner to review, not that he is clocked
-   in. Neither punch counts until an owner approves it. Two related cases are still open: Q16, Q17.
+   with the 8:00 AM one, as a clock-out with the reason that he had not signed. The tablet says:
+   "Saved for an owner to review. You are not clocked in." Neither punch counts until an owner
+   approves it.
+8. The same day, but Ben signs at 8:30 AM and no owner has reviewed the 8:00 AM punch yet: his
+   5:00 PM punch is still saved for review as in 7. He is not clocked in at 5:00 PM.
+9. Ben's Monday 8:00 AM clock-in is still waiting for review and he forgot to clock out. On Tuesday
+   at 8:00 AM he enters his correct PIN: this is a new clock-in, not Monday's clock-out. If he still
+   has not signed, he is told to sign first. If he has signed, he is clocked in at 8:00 AM.
+10. The rule in 7 and 8 ends when the app would close a forgotten clock-out: at midnight, or 60
+    minutes after an overnight shift ends. Ben's shift is 10:00 PM to 6:00 AM and his 10:00 PM
+    clock-in is waiting for review: his punch at 6:10 AM is saved for review as going home. A punch
+    at 7:30 AM is a new clock-in.
 
 Out of scope: a waiting period, exceptions for one person, blocking schedules, hours or requests.
 
 ### SIGN-5 Offline clock-ins by someone who has not signed
-For: owners and staff. Priority: must (proposed). Board: B24, F30.
+For: owners and staff. Priority: must. Board: B24, F30.
 
 1. The tablet is offline. Ben, who has not signed, clocks in at 8:00 AM: the tablet saves it. After
    it reconnects, the punch is on Punch issues, with a plain reason that he had not signed.
@@ -168,7 +178,7 @@ For: owners and staff. Priority: must (proposed). Board: B24, F30.
 Out of scope: showing on the offline tablet who has signed.
 
 ### SIGN-6 New versions and signing again
-For: owners and staff. Priority: must (proposed). Board: B24, F29, F30.
+For: owners and staff. Priority: must. Board: B24, F29, F30.
 
 1. Ana signed version 1. The owner publishes version 2 without ticking "ask staff to sign again":
    Ana still counts as signed and can clock in.
@@ -183,7 +193,7 @@ For: owners and staff. Priority: must (proposed). Board: B24, F29, F30.
 Out of scope: showing what changed between versions, asking only some people to sign again.
 
 ### SIGN-7 Owner sees, opens and prints signed copies
-For: owners. Priority: must (proposed). Board: B24, F30.
+For: owners. Priority: must. Board: B24, F30.
 
 1. For each published document, the owner sees every active staff member as "signed" or "needs to
    sign". Signed ones show the version, date and time. Ben, who never signed, shows "needs to sign".
@@ -201,7 +211,7 @@ For: owners. Priority: must (proposed). Board: B24, F30.
 Out of scope: a drawn cafe signature in the app, sending copies by email, printing everyone at once.
 
 ### SIGN-8 The update is safe for the live app
-For: owners. Priority: must (proposed). Board: B24.
+For: owners. Priority: must. Board: B24.
 
 1. On a test copy with existing data, every staff member, shift, punch, request and rate is the
    same after the update as before.
@@ -221,8 +231,10 @@ then, the daily backup in the server guide is the way to save the data.
 
 ## 3. Owner decisions
 
-All on **2026-12-27**. The owner chose the recommended option for all 15 questions. This does not
-approve the priorities.
+All on **2026-12-27**. The owner chose the recommended option for all 17 questions, and approved:
+
+- the "must" priority for SIGN-1 to SIGN-8;
+- the wording in `API_CONTRACT.md`, section "Documents and signing: decisions (v1.3)".
 
 | No. | Decision | Where |
 |---|---|---|
@@ -241,52 +253,10 @@ approve the priorities.
 | 13 | Publishing with an unknown fill-in is refused. | SIGN-1 |
 | 14 | The "I agree" tick is required but not saved separately. | SIGN-3 |
 | 15 | The NDA lasts 2 years after employment ends. | SIGN-1 |
+| 16 | If he signs during the day while his clock-in is waiting for review, the punch to go home is still saved for review. | SIGN-4 |
+| 17 | The next punch counts as going home only until the app would close a forgotten clock-out. After that it is a new clock-in. | SIGN-4 |
 
-## 4. Open questions for the owner
-
-Both are new, and come from decision 3. Please answer them before the clock-in part is built.
-
-### Q16. What if he signed during the day, before going home?
-Ben's offline 8:00 AM clock-in is waiting for review. He signs at 8:30 AM. No owner has reviewed the
-punch yet. At 5:00 PM he enters his PIN to go home. He has signed, so today's rules would clock him
-**in** at 5:00 PM.
-- **A (recommended): save the 5:00 PM punch for review,** the same as if he had not signed.
-- B: clock him in at 5:00 PM. The owner must then fix the day by hand. Not advised.
-
-### Q17. How long does the next punch count as going home?
-Ben's Monday 8:00 AM clock-in is still waiting for review, and he forgot to clock out. On Tuesday at
-8:00 AM he enters his PIN to start work, still unsigned.
-- **A (recommended): only until the time the app would close a forgotten clock-out,** which is
-  midnight, or 60 minutes after an overnight shift ends. Tuesday's punch is a new clock-in, so he is
-  told to sign first.
-- B: until an owner reviews Monday's punch. Tuesday's 8:00 AM punch would be saved as going home, and
-  he could start work without signing.
-
-## 5. Contract wording still needed
-
-For the chief. Workers do not edit `API_CONTRACT.md`. The owner must approve the exact wording before
-it changes, and answering the questions did not do that. Do not build these parts before then.
-
-| Decision | What the contract must say |
-|---|---|
-| 1 | "Unsigned" for a saved clock-in means at the time of the punch, against the versions required then. |
-| 2 | Employment type (probationary, regular, part-time) in the job details, and a fill-in for it. |
-| 3 | An online punch by someone whose clock-in is held is saved for review: when this applies, what the tablet gets back, and the reason shown. Needs Q16 and Q17 first. |
-| 4 | The signing rule never blocks approval of held punches or corrections. |
-| 5 | "Details missing" applies only to details that document uses, now including employment type. Staff can still open it and see "not set yet". |
-| 6 | Which daily rate is filled in. |
-| 7 | Signing is refused if any filled-in detail changed since the person opened the text. The app needs a way to check this. |
-| 8 | Staff can get their own exact signed copies, with name, address, signature and date. |
-| 9 | The owner can get "signed" or "needs to sign" for each active person and document. |
-| 11 | `{{name}}` is the account name. |
-| 13 | Publishing with an unknown fill-in is refused, and the error names it. |
-
-No new wording: 10, 12, 14 and 15.
-
-Also, not from the 15 questions: the contract describes publishing twice, and only the second time
-includes "ask to sign again" (`requireResign`). Use the second in both places. The meaning stays the same.
-
-## 6. Before the owner publishes
+## 4. Before the owner publishes
 
 The app will refuse to publish until these blanks are filled in. Nobody else should guess them.
 
@@ -300,7 +270,7 @@ employment type and daily rate.
 Both drafts are still marked "DRAFT for review, not legal advice". The owner may want a lawyer to
 read them first.
 
-## 7. Ideas, not approved
+## 5. Ideas, not approved
 
 - Signing other documents, such as work procedures. The owner is checking with the co-owner first.
 - Pausing the clock-in rule if documents were published by mistake.
