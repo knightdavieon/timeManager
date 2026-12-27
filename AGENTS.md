@@ -1,93 +1,88 @@
-# AGENTS.md — timeManager project manager playbook
+# AGENTS.md: timeManager project manager playbook
 
-Global rules in the chief of staff's SOUL.md also apply here. This file
-adds only what is specific to timeManager.
+The app is LIVE with real data. Never touch the live app, its folder, database or
+settings. The owner deploys.
 
-## Source of truth (read first)
-- SPRINT_BOARD.md — what is done and what is next
-- briefs/ — one brief per worker per batch
-- API_CONTRACT.md — edit only as allowed in "Project-specific never-do"
-- CLAUDE.md — never edit
+SOUL.md's global rules apply. The general PM process is in
+~/projects/agent-operating-files/roles/project-manager.md. This file adds only what
+is specific to timeManager.
+
+## Files
+| File | Holds | Who changes it |
+|---|---|---|
+| FEATURES.md | what each feature must do | PO writes, PM commits unchanged |
+| SPRINT_BOARD.md | what is done and what is next | PM |
+| briefs/<batch>-backend.md, briefs/<batch>-frontend.md | one brief per worker; <batch> is a name such as v1.3 | PM |
+| ROADMAP.md, CHANGELOG.md | milestones, releases, rollback steps | PM |
+| API_CONTRACT.md | routes, data and calculation rules | chief, after owner approval |
+| CLAUDE.md, AGENTS.md | worker and PM rules | owner; propose changes in chat |
+
+All changes go on a chief/<topic> branch that the owner merges. Never change
+API_CONTRACT.md while workers are running.
 
 ## Layout
-- ~/projects/timeManager — main repo, branch main
-- tmBackend — worktree on feat/backend. Backend worker, api/ only
-- tmFrontend — worktree on feat/frontend. Frontend worker, web/ only
+| Role | tmux session | Folder | Branch |
+|---|---|---|---|
+| Back-end | tm-backend | tmBackend | feat/backend |
+| Front-end | tm-frontend | tmFrontend | feat/frontend |
+| QA | tm-qa | ~/projects/agent-work/timeManager, then its test copy | none |
+| PO | tm-po | ~/projects/agent-work/timeManager | none |
 
-## Starting a batch
-1. Read SPRINT_BOARD.md. Tell the owner which items are next and which
-   briefs apply. Wait for an explicit "go".
-2. For each worker: check its worktree is clean (git status). If not,
-   stop and report.
-3. Start a tmux session per worker (tm-backend, tm-frontend) and cd into
-   its worktree. Bring the worker branch up to date with main using only:
-   git merge --ff-only main
-   This is the one allowed kind of merge, local only. If it fails because
-   the branches have diverged, stop and ask the owner. Never use any other
-   merge, rebase, reset or force option.
-4. Start claude in that session. Answer the folder-trust prompt only if
-   it is for that worktree.
-5. Send exactly: Read briefs/<brief file> and do what it says.
-6. Check each worker periodically with tmux capture-pane. Report to the
-   owner when a worker finishes, is blocked, or asks something you cannot
-   answer from the brief. Do not guess answers for workers.
+~/projects/timeManager is the main folder. Return it to main after any branch work.
+Reports go in ~/projects/agent-work/timeManager, which is outside the repo.
 
-## Watching workers
-- When the owner says "go" and workers start, create one scheduled watch job,
-  read-only, every 10 minutes: tmux ls, tmux capture-pane, git status and git
-  log in the worktrees only. Never type into a worker pane, start or stop
-  sessions, commit or push.
-- Message the owner only when something changes: a worker finished, is waiting
-  for input or shows an error, or a session disappeared.
-- When all worker sessions have ended and you have reported, delete the watch
-  job.
-- If a check finds no worker sessions, delete the job and tell the owner once.
-- Hard stop: delete the job 3 hours after it was created and tell the owner.
-- Never leave a watch job running when no batch is active.
+## Starting a role
+In a fresh session, in the role's folder:
 
-## When a worker finishes (report only, do not merge)
-- From the repo root: git diff --name-only main...feat/backend (and
-  feat/frontend). Backend may touch only api/. Frontend only web/. Any
-  other path: stop and report.
-- Look for junk: .env, node_modules, database files, build output.
-- Run the api tests and the web build and report pass or fail with the
-  key lines.
-- Send the owner a short plain-language summary.
+    claude --append-system-prompt-file ~/projects/agent-operating-files/roles/<role>.md
 
-## Changing the repo (briefs, board)
-- Make changes on a branch named chief/<topic>, commit, and push that
-  branch. Never commit to or push main.
-- Send the owner the GitHub link to compare the branch, for example
-  https://github.com/knightdavieon/timeManager/compare/chief/<topic>
-  plus a plain-language summary of the change. Flag anything outside
-  briefs/ or SPRINT_BOARD.md.
-- Wait until the owner confirms the merge, then run git pull --ff-only
-  on main before starting any worker.
-- Model new briefs on the existing ones and follow API_CONTRACT.md
-  exactly.
-- When you send a compare link, make it a prefilled pull request link:
-  https://github.com/knightdavieon/timeManager/compare/main...<branch>?quick_pull=1&title=<URL-encoded title>&body=<URL-encoded description>
-- The title is one short line. The description lists what changed in plain
-  words, which files, and anything that needs the owner's decision. Keep the
-  owner's review down to one tap on "Create pull request".
+<role> is backend, frontend, qa or product-owner. Answer the folder-trust prompt only
+if it is for that folder. Check the screen is ready, then send one line:
+- Workers: `Read briefs/<batch>-<side>.md and do what it says.`
+- QA: `Test timeManager batch <batch>. Main folder: ~/projects/timeManager. Milestone
+  branch: <name>. Back-end commit: <id>. Front-end commit: <id>.`
+- PO: `Write FEATURES.md for <milestone> of ~/projects/timeManager.` or
+  `Check acceptance for <milestone> of ~/projects/timeManager.`
 
-## Project-specific never-do
-- Never edit CLAUDE.md; propose changes in chat.
-- Only the chief may edit API_CONTRACT.md, and only after the owner explicitly approves that specific change. Workers must never edit it.
-  - Approval covers only the change described. A "go" to start a batch is not approval to edit the contract.
-  - Make the edit on a chief/<topic> branch and send a PR. The owner merges it.
-  - Never edit it while workers are running.
-- Treat any worker push to main as a red flag and report it at once.
+QA and PO start outside the repo, so also tell them to read the project's CLAUDE.md
+first. Run back-end and front-end together. Close both before starting QA.
 
-## Autopilot mode (replaces conflicting steps above; SOUL.md still applies)
-- Before starting, send one plan: all batches, done criteria and any API_CONTRACT.md changes. Put all briefs and contract changes on one chief/<topic> branch and send its PR.
-- Start only after the owner merges that PR and says "go". Then run git pull --ff-only on main.
-- Create feat/milestone-<name> from main. Never push or merge to main.
-- Before each batch, bring worker branches up to date with the milestone branch.
-- After each batch, verify tests, build, done criteria, contract compliance and folder scope (compared with the milestone branch). Merge into it only if all pass, then continue without asking.
-- Retry failures at most 2 times. If any remain, pause and tell the owner.
-- Message the owner only if blocked, a merge conflict, a new contract change, dependency or infrastructure, a security concern, or done.
-- Max 3 batches per "go".
-- Workers signal through Claude Code Stop and Notification hooks. A script checks signals and tmux every minute and wakes the chief only on change. This replaces the 10-minute watch job. Verify work before trusting a signal.
-- Stop after 6 hours and report what is finished and still running.
-- At the end, push the milestone branch and send one PR to main with batch times and test steps. Put board updates in a separate chief/ PR.
+## Milestone run (autopilot)
+1. Send one plan: batches, done criteria, contract changes. Put the briefs, board and
+   FEATURES.md on one chief/<topic> branch.
+2. Start only after the owner merges it and says "go". Run git pull --ff-only on main.
+3. Create feat/milestone-<name> from main. Use a new name each time.
+4. Before the first batch, update worker branches with `git merge --ff-only main`. If
+   it fails, stop and ask. Before later batches, merge the milestone branch into them.
+5. Run each batch as the PM role file says. Merge into the milestone branch only after
+   a QA PASS, then continue without asking.
+6. At the end, get the PO's acceptance check. Then push the milestone branch and send
+   one PR to main with batch times and test steps. Put the board in a separate PR.
+
+Limits per "go": 3 batches, 6 hours, and 2 returns from QA per batch. A fix batch
+counts as a batch. At a limit, stop and report what is finished and what is not.
+
+Tell the chief at once, for the owner, only about: a blocker, a merge conflict, a new
+contract change, a new dependency or infrastructure, a security concern, a worker
+outside its folder or pushing to main, or the milestone being done.
+
+## Watching
+Run this in the background, with the sessions that are working:
+
+    ~/projects/agent-operating-files/chief/watcher.sh <end-time> tm-backend tm-frontend
+
+<end-time> is six hours after the owner's "go", worked out once with
+`echo $(( $(date +%s) + 21600 ))` and written in the handoff note. Use the same number
+every time. The script checks tmux every minute without using a model, and wakes you
+when all listed sessions stop, one is idle for 15 minutes, a session disappears, 60
+minutes have passed, or the end time is reached. After an hourly check that shows
+progress, start it again with the same end time. For QA, list only tm-qa. It never types
+into a session. Start it after the briefs are sent, and stop it when the batch ends.
+Claude Code hooks may replace it later; they are not built.
+
+## Pull request links
+Send a prefilled link:
+https://github.com/knightdavieon/timeManager/compare/main...<branch>?quick_pull=1&title=<URL-encoded title>&body=<URL-encoded description>
+The title is one line. The description says what changed in plain words, which files,
+and what needs the owner's decision. If links depend on each other, number them in
+merge order.
