@@ -40,9 +40,11 @@ Open revision questions (pay):
 
 ## v1.2 (owner go): new design, grouped menu, owner dashboard, printing timesheets
 ## v1.3 (agreed, not started)
-- Manual database backup button: owners only, password asked again
 - (building) Contract and NDA signing on the staff member's own phone, with drawn signature;
   required before they can clock in; printing optional
+
+## Next release, after v1.3 (moved by the owner 2026-12-27)
+- Manual database backup button: owners only, password asked again
 
 ## Release rules
 - Build only what the current milestone needs.
