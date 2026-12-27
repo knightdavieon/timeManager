@@ -179,7 +179,9 @@ export type PunchIssueReason =
   | 'FUTURE_TIME'
   | 'UNKNOWN_KEY'
   | 'NO_ACTION'
-  | 'OVERLAP';
+  | 'OVERLAP'
+  /** A clock in by someone who had not signed, or the one punch after it. */
+  | 'NOT_SIGNED';
 
 export interface PunchIssue {
   id: string;
@@ -342,6 +344,84 @@ export interface RestDayDecisionInput {
   date: string;
   /** Centavos, up to the full daily rate plus the rest day and holiday percents. */
   pay: number;
+}
+
+export type DocumentType = 'contract' | 'nda';
+
+/** What the owner edits. Version 0 is the starting text, not published yet. */
+export interface OwnerDocument {
+  type: DocumentType;
+  title: string;
+  text: string;
+  version: number;
+  publishedAt: string | null;
+}
+
+export interface PublishInput {
+  title: string;
+  text: string;
+  /** People who signed an earlier version must sign this one too. */
+  requireResign: boolean;
+}
+
+export type EmploymentType = 'probationary' | 'regular' | 'part-time';
+
+export interface Employment {
+  position: string | null;
+  /** Manila date. */
+  startDate: string | null;
+  employmentType: EmploymentType | null;
+}
+
+/** A document as one person sees it, with their own details filled in. */
+export interface MyDocument {
+  type: DocumentType;
+  title: string;
+  text: string;
+  version: number;
+  /** Changes when the version or any filled-in detail changes. Sent back when signing. */
+  revision: string;
+  /** Details this document uses that the owner has not set, such as "startDate". */
+  missing: string[];
+  status: 'unpublished' | 'to_sign' | 'signed';
+  signedAt: string | null;
+}
+
+export interface SignInput {
+  version: number;
+  revision: string;
+  fullName: string;
+  address: string;
+  /** Base64 PNG. */
+  signature: string;
+}
+
+/** A signed record. It never changes. */
+export interface SignedDocument {
+  id: string;
+  staffId: string;
+  staffName: string;
+  type: DocumentType;
+  version: number;
+  title: string;
+  /** Exactly as it was signed. */
+  text: string;
+  fullName: string;
+  address: string;
+  /** Base64 PNG. */
+  signature: string;
+  signedAt: string;
+}
+
+/** One active person and one published document. */
+export interface SignatureStatus {
+  staffId: string;
+  staffName: string;
+  type: DocumentType;
+  status: 'signed' | 'needs_to_sign';
+  /** The version they signed last. Null if never signed. */
+  version: number | null;
+  signedAt: string | null;
 }
 
 export type LogoType = 'image/png' | 'image/jpeg';

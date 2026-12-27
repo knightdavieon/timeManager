@@ -5,6 +5,7 @@ import { ConfirmAction } from '../../components/ConfirmAction';
 import { ErrorText } from '../../components/ErrorText';
 import { useAction } from '../../hooks';
 import { MIN_PASSWORD } from '../../limits';
+import { JobDetails } from './JobDetails';
 
 interface Props {
   person: User;
@@ -96,6 +97,8 @@ export function ManageStaff({ person, onStart, onChanged, onClose }: Props) {
           Save details
         </button>
       </form>
+
+      <JobDetails person={person} onStart={onStart} onChanged={onChanged} />
 
       <form className="fields" onSubmit={savePin} noValidate>
         <label>

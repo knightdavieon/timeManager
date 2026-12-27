@@ -7,6 +7,8 @@ const KIOSK_MESSAGES: Record<string, string> = {
   INVALID_PIN: 'Wrong PIN. Please try again.',
   TOO_MANY_ATTEMPTS: 'Too many wrong PINs on this tablet. Wait a few minutes, then try again.',
   STAFF_INACTIVE: 'This staff account is not active. Please ask the owner for help.',
+  SIGNATURE_REQUIRED:
+    'You are not clocked in. You need to sign your documents first. Log in on your own phone, open My documents and sign. Then clock in here again.',
   DEVICE_NOT_PAIRED: 'This tablet is not paired. Ask the owner for a pairing code.',
   DEVICE_REVOKED: 'This tablet’s access was removed by the owner. Pair it again to keep using it.',
   OUTSIDE_CUTOFF: 'That day is not in the current pay period, so it cannot be changed here. Please talk to the owner.',

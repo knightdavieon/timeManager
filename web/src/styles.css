@@ -84,7 +84,7 @@ textarea { resize: vertical; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0.75rem 0; }
 fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .weekdays { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0 0 1rem; border: 1px solid var(--outline-variant); border-radius: 8px; min-width: 0; }
-.weekdays label, .record-choice label { display: flex; align-items: center; gap: 0.625rem; min-height: 48px; color: var(--on-surface); font-size: 1rem; }
+.weekdays label, .record-choice label, .tick { display: flex; align-items: center; gap: 0.625rem; min-height: 48px; color: var(--on-surface); font-size: 1rem; }
 .record-choice legend { padding: 0; font-size: 0.875rem; }
 
 /* Surfaces */
@@ -108,6 +108,13 @@ fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
 .hint ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .request-text { overflow-wrap: anywhere; white-space: pre-line; }
+/* The text of a document, exactly as typed. */
+.doc-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.stack > * { margin: 0; }
+.stack > button, .stack > .toolbar { justify-self: start; }
+/* touch-action: a finger draws here instead of scrolling the page. */
+.sign-pad { display: block; width: 100%; max-width: 36rem; aspect-ratio: 2 / 1; border: 2px solid var(--outline); border-radius: 8px; background: var(--paper); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
 
 /* Tables */
 table { width: 100%; border-collapse: collapse; }
@@ -346,6 +353,10 @@ td:nth-child(8) { --h: var(--h8); }
 .not-final ul { margin: 0; padding-left: 1.25rem; }
 .unsettled { display: block; font-size: 0.875rem; font-weight: 700; }
 .paper-total { margin: 0.75rem 0; font-size: 1.125rem; font-weight: 700; }
+.signed-by { margin-top: 1.5rem; break-inside: avoid; }
+.signed-by dd { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.signature { display: block; max-width: min(100%, 18rem); max-height: 9rem; }
+.cafe-line { max-width: 24rem; margin: 5rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--on-surface); }
 @page { margin: 12mm; }
 @media print {
   .side, .skip, .no-print { display: none !important; }

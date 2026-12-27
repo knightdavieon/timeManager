@@ -2,6 +2,7 @@ import { ApiError, type ApiRequest, type Transport } from './transport';
 import { MAX_LOGO_BYTES } from '../limits';
 import { addDays, manilaDay, manilaToUtc, minutesInRange, weekStart } from '../time';
 import { mockBulkShifts } from './mockBulk';
+import { createMockDocuments } from './mockDocuments';
 import { createMockOffline, newEntry } from './mockOffline';
 import { createMockPayroll, seedPayroll } from './mockPayroll';
 import { createMockRequests } from './mockRequests';
@@ -153,9 +154,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   let shifts: Shift[] = seeded.shifts;
   const entries: TimeEntry[] = seeded.entries;
   const issues: PunchIssue[] = seeded.issues;
-  const offline = createMockOffline(users, entries, issues);
+  const offline = createMockOffline(users, entries, issues, {
+    mustSign: (staffId, at) => documents.mustSign(staffId, at),
+    holdsNext: (staffId, at) => documents.holdsNext(staffId, at),
+  });
   /** Online punches by their id, so repeating one returns the first result. */
-  const punched = new Map<string, { staffId: string; result: PunchResult }>();
+  const punched = new Map<string, { staffId: string; result: PunchResult | 'held' }>();
   const devices: Device[] = [
     {
       id: DEVICE_ID,
@@ -176,6 +180,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     leave: () => requests.leave,
   });
   const requests = createMockRequests(entries, options.seedActivity !== false, payroll.cutoffDay);
+  const documents = createMockDocuments({
+    staff: () => users.filter((u) => u.role === 'staff'),
+    shifts: () => shifts,
+    issues,
+    rateOn: payroll.rateOn,
+  });
   let logo: Blob | null = null;
   let nextId = 1;
   const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
@@ -210,14 +220,42 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     return u;
   }
 
+  const punchHeld = () =>
+    new ApiError(409, 'PUNCH_HELD', 'Saved for an owner to review. You are not clocked in.');
+
   function punch(req: ApiRequest): PunchResult {
     const { id, staffId, pin } = (req.body ?? {}) as { id?: string; staffId?: string; pin?: string };
     const first = id ? punched.get(id) : undefined;
     if (first && first.staffId !== staffId) throw invalid('This id belongs to another punch.');
+    if (first?.result === 'held') throw punchHeld();
     if (first) return first.result;
     const u = checkPin(staffId, pin);
     const at = new Date().toISOString();
     const open = openEntry(u.id);
+    if (!open && documents.holdsNext(u.id, at)) {
+      issues.push({
+        id: id ?? `i-${nextId++}`,
+        staffId: u.id,
+        staffName: u.name,
+        action: 'out',
+        punchedAt: at,
+        receivedAt: at,
+        deviceId: DEVICE_ID,
+        reason: 'NOT_SIGNED',
+        flags: [],
+        status: 'open',
+        decidedBy: null,
+        decidedAt: null,
+      });
+      if (id) {
+        punched.set(id, { staffId: u.id, result: 'held' });
+        offline.remember(id);
+      }
+      throw punchHeld();
+    }
+    if (!open && documents.mustSign(u.id, at)) {
+      throw new ApiError(403, 'SIGNATURE_REQUIRED', 'Sign your documents first.');
+    }
     if (open) Object.assign(open, { clockOut: at, clockOutReceivedAt: at });
     else entries.push(newEntry(`e-${nextId++}`, u.id, at));
     const result: PunchResult = { staffName: u.name, action: open ? 'out' : 'in', at };
@@ -232,6 +270,12 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     const u = users.find((x) => tokenFor(x) === req.token);
     if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'Please log in.');
     if (!u.active) throw new ApiError(401, 'ACCOUNT_DISABLED', 'This account has been disabled.');
+    return u;
+  }
+
+  function requireStaff(req: ApiRequest): MockUser {
+    const u = authUser(req);
+    if (u.role !== 'staff') throw new ApiError(403, 'FORBIDDEN', 'Staff only.');
     return u;
   }
 
@@ -330,6 +374,20 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
     if (/^\/(pay-settings|holidays|payroll)(\/|$)/.test(path) || /^\/staff\/[^/]+\/rates?$/.test(path)) {
       requireOwner(req);
       return payroll.handle(req.method, path, query, req.body);
+    }
+    const job = /^\/staff\/([^/]+)\/employment$/.exec(path);
+    if (job && (req.method === 'GET' || req.method === 'PUT')) {
+      requireOwner(req);
+      return documents.employment(req.method, decodeURIComponent(job[1]), req.body);
+    }
+    const toPublish = /^\/documents\/([^/]+)$/.exec(path);
+    if (toPublish && req.method === 'PUT') {
+      requireOwner(req);
+      return documents.publish(decodeURIComponent(toPublish[1]), req.body as object);
+    }
+    const toSign = /^\/me\/documents\/([^/]+)\/sign$/.exec(path);
+    if (toSign && req.method === 'POST') {
+      return documents.sign(requireStaff(req), decodeURIComponent(toSign[1]), req.body as object);
     }
     const item = /^\/(staff|shifts|devices)\/([^/]+)(?:\/(pin|password))?$/.exec(path);
     if (item && req.method !== 'POST') return handleItem(req, item[1], decodeURIComponent(item[2]), item[3]);
@@ -435,6 +493,19 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
             return { staffId: u.id, name: u.name, entries: own, totalMinutes: own.reduce((n, e) => n + minutesOf(e), 0) };
           });
       }
+      case 'GET /documents':
+        requireOwner(req);
+        return documents.list();
+      case 'GET /signatures':
+        requireOwner(req);
+        return documents.signatures(query.get('staffId'));
+      case 'GET /signatures/status':
+        requireOwner(req);
+        return documents.status();
+      case 'GET /me/documents':
+        return documents.mine(requireStaff(req));
+      case 'GET /me/signatures':
+        return documents.signatures(requireStaff(req).id);
       case 'GET /branding/logo':
         if (!logo) throw notFound();
         return logo;
