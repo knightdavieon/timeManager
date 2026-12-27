@@ -57,10 +57,10 @@ Current batch: 12 (v1.0.1, security)
 - [x] F4 (frontend) Owner screens: shifts, timesheet, devices, and staff management
 - [x] F5 (frontend) Staff screens: my shifts, hours, and password change
 
-## v1.3 (planned, waiting for go)
-- [ ] B24 (backend) Documents and signing: SIGN-1 to SIGN-8
-- [ ] F29 (frontend) Staff signing on their phone: SIGN-3, SIGN-6
-- [ ] F30 (frontend) Owner documents, job details, signed list, messages: SIGN-1, 2, 4, 5, 7
+## v1.3 (in review, waiting for owner to merge and test)
+- [ ] Review: B24 (backend) Documents and signing: SIGN-1 to SIGN-8
+- [ ] Review: F29 (frontend) Staff signing on their phone: SIGN-3, SIGN-6
+- [ ] Review: F30 (frontend) Owner documents, job details, signed list, messages: SIGN-1, 2, 4, 5, 7
 
 ## Later (not in v1)
 - [ ] Owner correction of missed or wrong punches, with an audit trail
