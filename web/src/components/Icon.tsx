@@ -16,6 +16,7 @@ const PATHS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   check: 'M5 12.5l4.500 4.500L19 7.500',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7v5l3 2',
+  sign: 'M5 3h9l5 5v5M5 3v18h6M14 3v5h5M9 12h5M13 21l1-4 6-6 3 3-6 6z',
   back: 'M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4',
   print: 'M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z',
 } as const;

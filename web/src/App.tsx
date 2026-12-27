@@ -10,6 +10,7 @@ import { Layout, type NavGroup } from './pages/Layout';
 import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
 import { DashboardPage } from './pages/owner/DashboardPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
+import { DocumentsPage } from './pages/owner/DocumentsPage';
 import { PayrollPage } from './pages/owner/PayrollPage';
 import { PaySettingsPage } from './pages/owner/PaySettingsPage';
 import { PrintTimesheetsPage } from './pages/owner/PrintTimesheetsPage';
@@ -17,10 +18,14 @@ import { PunchIssuesPage } from './pages/owner/PunchIssuesPage';
 import { RequestsPage } from './pages/owner/RequestsPage';
 import { SettingsPage } from './pages/owner/SettingsPage';
 import { ShiftsPage } from './pages/owner/ShiftsPage';
+import { SignedCopyPage } from './pages/owner/SignedCopyPage';
 import { StaffPage } from './pages/owner/StaffPage';
 import { TimesheetPage } from './pages/owner/TimesheetPage';
+import { MyDocumentsPage } from './pages/staff/MyDocumentsPage';
 import { MyHoursPage } from './pages/staff/MyHoursPage';
 import { MyShiftsPage } from './pages/staff/MyShiftsPage';
+import { MySignedCopyPage } from './pages/staff/MySignedCopyPage';
+import { StaffHome } from './pages/staff/StaffHome';
 
 const OWNER_NAV: NavGroup[] = [
   { title: 'Overview', items: [{ to: '/owner/dashboard', label: 'Dashboard', icon: 'home' }] },
@@ -46,7 +51,13 @@ const OWNER_NAV: NavGroup[] = [
       { to: '/owner/pay-settings', label: 'Pay settings', icon: 'rate' },
     ],
   },
-  { title: 'Team', items: [{ to: '/owner/staff', label: 'Staff', icon: 'people' }] },
+  {
+    title: 'Team',
+    items: [
+      { to: '/owner/staff', label: 'Staff', icon: 'people' },
+      { to: '/owner/documents', label: 'Documents', icon: 'sign' },
+    ],
+  },
   {
     title: 'Settings',
     items: [
@@ -62,6 +73,7 @@ const STAFF_NAV: NavGroup[] = [
     items: [
       { to: '/staff/shifts', label: 'My shifts', icon: 'calendar' },
       { to: '/staff/hours', label: 'My hours', icon: 'clock' },
+      { to: '/staff/documents', label: 'My documents', icon: 'sign' },
       { to: '/staff/password', label: 'Change password', icon: 'key' },
     ],
   },
@@ -95,6 +107,8 @@ export function AppRoutes() {
         <Route path="payroll" element={<PayrollPage />} />
         <Route path="pay-settings" element={<PaySettingsPage />} />
         <Route path="staff" element={<StaffPage />} />
+        <Route path="documents" element={<DocumentsPage />} />
+        <Route path="documents/signed/:staffId/:id" element={<SignedCopyPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="password" element={<ChangePasswordPage />} />
@@ -111,9 +125,11 @@ export function AppRoutes() {
       >
         <Route path="shifts" element={<MyShiftsPage />} />
         <Route path="hours" element={<MyHoursPage />} />
+        <Route path="documents" element={<MyDocumentsPage />} />
+        <Route path="documents/signed/:id" element={<MySignedCopyPage />} />
         <Route path="password" element={<ChangePasswordPage />} />
-        <Route index element={<Navigate to="/staff/shifts" replace />} />
-        <Route path="*" element={<Navigate to="/staff/shifts" replace />} />
+        <Route index element={<StaffHome />} />
+        <Route path="*" element={<Navigate to="/staff" replace />} />
       </Route>
       <Route path="*" element={<HomeRedirect />} />
     </Routes>

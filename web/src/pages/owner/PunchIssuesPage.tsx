@@ -16,6 +16,8 @@ const REASON_TEXT: Record<PunchIssueReason, string> = {
   UNKNOWN_KEY: 'The PIN could not be checked. Ask this person if they made the punch.',
   NO_ACTION: 'Nobody answered In or Out on the tablet. Ask this person which one it was.',
   OVERLAP: 'It would overlap other hours already recorded for this person.',
+  NOT_SIGNED:
+    'This person had not signed their documents at the time of this clock in. You can approve it even if they have not signed.',
 };
 
 /** Nobody answered on the tablet, so the owner chooses, and may choose again while the punch is open. */
@@ -24,6 +26,9 @@ const needsAnswer = (issue: PunchIssue) => issue.reason === 'NO_ACTION' || issue
 function reasonText(issue: PunchIssue): string {
   if (issue.reason === 'NO_ACTION' && issue.action !== 'unknown') {
     return `Nobody answered In or Out on the tablet. ${ANSWER_TEXT[issue.action]} was chosen on this page.`;
+  }
+  if (issue.reason === 'NOT_SIGNED' && issue.action === 'out') {
+    return 'Their clock in before this one was held because they had not signed their documents. If that clock in is still waiting, approve it first.';
   }
   return REASON_TEXT[issue.reason] ?? 'This punch needs a check.';
 }
@@ -181,7 +186,7 @@ export function PunchIssuesPage() {
         </button>
       </div>
       <p>
-        These punches were saved on a tablet without a connection and could not be added to the timesheet. They do not
+        These punches could not be added to the timesheet. Most were saved on a tablet without a connection. They do not
         count in hours unless you approve them.
       </p>
       <ErrorText>{error}</ErrorText>
