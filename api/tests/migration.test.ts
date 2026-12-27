@@ -160,3 +160,40 @@ it('the rest day pay migration only adds its table', () => {
     db.close();
   }
 });
+
+it('the documents migration only adds its tables and changes no record', () => {
+  const NAME = '20261231000000_documents';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  try {
+    const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+    older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+    db.exec(`
+      INSERT INTO users (id, name, email, passwordHash, pinHash, updatedAt) VALUES ('u1', 'Ana', 'a@t.com', 'h', 'p', 1);
+      INSERT INTO shifts (id, staffId, start, "end", note) VALUES ('s1', 'u1', 1000, 2000, 'Bar');
+      INSERT INTO devices (id, name, tokenHash) VALUES ('d1', 'Tablet', 'hash');
+      INSERT INTO time_entries (id, userId, clockIn, clockOut, deviceId) VALUES ('e1', 'u1', 1000, 2000, 'd1'), ('e2', 'u1', 3000, NULL, 'd1');
+      INSERT INTO kiosk_punches (id, staffId, action, punchedAt, receivedAt, deviceId, status, reason) VALUES ('k1', 'u1', 'in', 1, 2, 'd1', 'open', 'WRONG_PIN');
+      INSERT INTO correction_requests (id, staffId, deviceId, date, clockIn, clockOut, reason, createdAt) VALUES ('r1', 'u1', 'd1', '2026-12-09', 1, 2, 'Forgot', 5);
+      INSERT INTO leave_requests (id, staffId, deviceId, fromDate, toDate, reason, createdAt) VALUES ('l1', 'u1', 'd1', '2026-12-09', '2026-12-09', 'Trip', 5);
+      INSERT INTO daily_rates (staffId, dailyRate, effectiveFrom) VALUES ('u1', 65000, '2026-12-01');
+    `);
+    const added = ['document_versions', 'document_signatures', 'employment_details'];
+    const objects = () =>
+      (db.prepare("SELECT name, tbl_name, sql FROM sqlite_master WHERE name <> 'sqlite_sequence' ORDER BY name").all() as
+        { name: string; tbl_name: string; sql: string }[]).filter((o) => !added.includes(o.tbl_name));
+    const before = objects();
+    const tables = before.filter((o) => o.sql?.startsWith('CREATE TABLE')).map((o) => o.name);
+    expect(tables).toHaveLength(18);
+    const rows = () => tables.map((t) => db.prepare(`SELECT * FROM "${t}"`).all());
+    const rowsBefore = rows();
+    expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+    db.exec(sql);
+    expect(objects()).toEqual(before);
+    expect(rows()).toEqual(rowsBefore);
+    for (const t of added) expect(db.prepare(`SELECT * FROM ${t}`).all()).toEqual([]); // nothing is published
+    expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE|INSERT)/im);
+  } finally {
+    db.close();
+  }
+});

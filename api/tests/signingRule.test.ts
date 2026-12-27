@@ -1,0 +1,358 @@
+import { publicEncrypt, randomUUID, constants } from 'node:crypto';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import request from 'supertest';
+import type { User } from '@prisma/client';
+import { app, createUser, loginToken, png, resetDb } from './helpers';
+import { prisma } from '../src/db';
+import { hashPassword } from '../src/auth';
+import { sha256 } from '../src/tokens';
+
+const PIN = '482915';
+/** Manila time in December 2026, e.g. at('10 08:00'). */
+const at = (s: string) => new Date(`2026-12-${s.replace(' ', 'T')}:00+08:00`);
+const setNow = (s: string) => vi.setSystemTime(at(s));
+
+let ben: User;
+let owner: string;
+let key: { id: string; publicKey: string };
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  setNow('09 09:00');
+  await resetDb();
+  await createUser({ email: 'owner@test.com', role: 'owner' });
+  const user = await createUser({ email: 'ben@test.com', role: 'staff' });
+  ben = await prisma.user.update({ where: { id: user.id }, data: { pinHash: await hashPassword(PIN) } });
+  owner = (await prisma.user.findFirstOrThrow({ where: { role: 'owner' } })).id;
+  await prisma.device.create({ data: { name: 'Tablet', tokenHash: sha256('dev') } });
+  key = (await device('get', '/kiosk/config')).body.pinKey;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+afterAll(() => prisma.$disconnect());
+
+const device = (method: 'get' | 'post', path: string) => request(app)[method](`/api${path}`).set('X-Device-Token', 'dev');
+/** Logs in each time, as sessions end while the clock moves. */
+async function as(email: string, method: 'get' | 'post' | 'put', path: string, body?: object) {
+  return request(app)[method](`/api${path}`).set('Authorization', `Bearer ${await loginToken(email)}`).send(body);
+}
+const asOwner = (method: 'get' | 'post' | 'put', path: string, body?: object) => as('owner@test.com', method, path, body);
+async function publish(type: string, requireResign = false) {
+  const res = await asOwner('put', `/documents/${type}`, { title: 'T', text: 'For {{name}}', requireResign });
+  expect(res.status).toBe(200);
+}
+async function publishBoth() {
+  await publish('contract');
+  await publish('nda');
+}
+async function sign(...types: string[]) {
+  const docs = (await as('ben@test.com', 'get', '/me/documents')).body as any[];
+  for (const type of types.length ? types : ['contract', 'nda']) {
+    const { version, revision } = docs.find((d) => d.type === type);
+    const body = { version, revision, fullName: 'Ben Reyes', address: '9 Rizal Ave', signature: png().toString('base64') };
+    expect((await as('ben@test.com', 'post', `/me/documents/${type}/sign`, body)).status).toBe(204);
+  }
+}
+const punch = (body: object = {}) => device('post', '/kiosk/punch').send({ staffId: ben.id, pin: PIN, ...body });
+/** Punches at a time; the action, or the error code. */
+async function punchAt(time: string, body?: object): Promise<string> {
+  setNow(time);
+  const res = await punch(body);
+  return res.body.action ?? res.body.error.code;
+}
+function encrypt(pin: string) {
+  const pem = { key: Buffer.from(key.publicKey, 'base64'), format: 'der', type: 'spki' } as const;
+  return publicEncrypt({ ...pem, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(pin)).toString('base64');
+}
+const saved = (action: string, time: string, pin = PIN) => ({
+  id: randomUUID() as string, staffId: ben.id, action, punchedAt: at(time).toISOString(), pinKeyId: key.id, encryptedPin: encrypt(pin),
+});
+async function sync(...punches: ReturnType<typeof saved>[]) {
+  const res = await device('post', '/kiosk/punches/sync').send({ sentAt: new Date().toISOString(), pendingCount: 0, punches });
+  expect([res.status, [...res.body.received].sort()]).toEqual([200, punches.map((p) => p.id).sort()]);
+}
+const issues = async () =>
+  (await prisma.kioskPunch.findMany({ where: { status: { not: 'applied' } }, orderBy: { punchedAt: 'asc' } }));
+const held = async () => (await issues()).map((i) => [i.action, i.punchedAt, i.reason, i.status]);
+const approve = (id: string) => asOwner('post', `/punch-issues/${id}/approve`);
+const spans = async () => (await prisma.timeEntry.findMany({ orderBy: { clockIn: 'asc' } })).map((e) => [e.clockIn, e.clockOut]);
+const minutes = async () => (await asOwner('get', `/timesheet?staffId=${ben.id}`)).body[0].totalMinutes;
+
+describe('clocking in online (SIGN-4)', () => {
+  it('works as before until both documents are published', async () => {
+    expect(await punchAt('10 08:00')).toBe('in');
+    await publish('nda');
+    expect(await punchAt('10 09:00')).toBe('out');
+    expect(await punchAt('10 10:00')).toBe('in');
+    await publish('contract');
+    expect(await punchAt('10 12:00')).toBe('out'); // clocking out needs no signature
+    expect(await punchAt('10 13:00')).toBe('SIGNATURE_REQUIRED');
+  });
+
+  it('needs both signatures, then works at once; a refused try leaves nothing', async () => {
+    await publishBoth();
+    await prisma.shift.create({ data: { staffId: ben.id, start: at('10 08:00'), end: at('10 17:00') } });
+    setNow('10 08:00');
+    const id = randomUUID();
+    const res = await punch({ id });
+    expect([res.status, res.body.error.code]).toEqual([403, 'SIGNATURE_REQUIRED']);
+    expect((await punch({ pin: '1111' })).body.error.code).toBe('INVALID_PIN');
+    await sign('contract');
+    expect((await punch({ id })).body.error.code).toBe('SIGNATURE_REQUIRED');
+    expect([await spans(), await prisma.kioskPunch.count()]).toEqual([[], 0]);
+    await sign('nda');
+    expect(await punchAt('10 08:20', { id })).toBe('in');
+    const [entry] = (await asOwner('get', `/timesheet?staffId=${ben.id}`)).body[0].entries;
+    expect(entry).toMatchObject({ clockIn: at('10 08:20').toISOString(), lateMinutes: 20 });
+  });
+
+  it('a new version blocks the next clock-in only with the tick', async () => {
+    await publishBoth();
+    await sign();
+    await publish('nda');
+    expect(await punchAt('10 08:00')).toBe('in');
+    await publish('nda', true);
+    expect(await punchAt('10 12:00')).toBe('out');
+    expect(await punchAt('10 13:00')).toBe('SIGNATURE_REQUIRED');
+    await sign('nda');
+    expect(await punchAt('10 13:05')).toBe('in');
+  });
+});
+
+describe('the punch after a held clock-in (SIGN-4)', () => {
+  beforeEach(publishBoth);
+  /** Ben's offline clock-in, received a minute later. */
+  async function heldIn(time: string) {
+    const p = saved('in', time);
+    setNow(time);
+    vi.setSystemTime(Date.now() + 60_000);
+    await sync(p);
+    return p;
+  }
+
+  it('is saved as a clock-out, and both count once approved', async () => {
+    const p = await heldIn('10 08:00');
+    setNow('10 17:00');
+    const id = randomUUID();
+    for (let i = 0; i < 2; i++) {
+      const res = await punch({ id }); // a repeat gets the same answer
+      expect([res.status, res.body.error]).toEqual([
+        409, { code: 'PUNCH_HELD', message: 'Saved for an owner to review. You are not clocked in.' },
+      ]);
+    }
+    expect(await held()).toEqual([
+      ['in', at('10 08:00'), 'NOT_SIGNED', 'open'], ['out', at('10 17:00'), 'NOT_SIGNED', 'open'],
+    ]);
+    expect(await minutes()).toBe(0);
+    expect((await approve(p.id)).status).toBe(204);
+    expect((await approve(id)).status).toBe(204);
+    expect(await minutes()).toBe(540);
+    expect((await punch({ id })).body).toMatchObject({ action: 'out', at: at('10 17:00').toISOString() });
+    expect(await punchAt('10 18:00')).toBe('SIGNATURE_REQUIRED');
+  });
+
+  it('also when he has signed since, and from a tablet that sends no id', async () => {
+    await heldIn('10 08:00');
+    setNow('10 08:30');
+    await sign();
+    expect(await punchAt('10 17:00', { pin: '1111' })).toBe('INVALID_PIN'); // does not use up the rule
+    expect(await punchAt('10 17:00')).toBe('PUNCH_HELD');
+    expect(await held()).toHaveLength(2);
+    expect(await spans()).toEqual([]);
+  });
+
+  it('only that one: after lunch he clocks in and out as normal', async () => {
+    const p = await heldIn('10 08:00');
+    expect(await punchAt('10 12:00')).toBe('PUNCH_HELD');
+    expect(await punchAt('10 12:30')).toBe('SIGNATURE_REQUIRED');
+    await sign();
+    expect(await punchAt('10 13:00')).toBe('in');
+    expect(await punchAt('10 17:00')).toBe('out');
+    expect(await minutes()).toBe(240);
+    expect((await approve(p.id)).status).toBe(204); // with its clock-out
+    expect(await spans()).toEqual([[at('10 08:00'), at('10 12:00')], [at('10 13:00'), at('10 17:00')]]);
+    expect(await minutes()).toBe(480);
+  });
+
+  it('ends at midnight', async () => {
+    await heldIn('10 08:00');
+    expect(await punchAt('11 08:00')).toBe('SIGNATURE_REQUIRED');
+    await sign();
+    expect(await punchAt('11 08:00')).toBe('in');
+    expect(await held()).toHaveLength(1);
+  });
+
+  it.each([['11 06:10', 'PUNCH_HELD'], ['11 06:59', 'PUNCH_HELD'], ['11 07:00', 'in'], ['11 07:30', 'in']])(
+    'overnight it ends 60 minutes after the shift: %s is %s',
+    async (time, expected) => {
+      await prisma.shift.create({ data: { staffId: ben.id, start: at('10 22:00'), end: at('11 06:00') } });
+      await heldIn('10 22:00');
+      await sign();
+      expect(await punchAt(time)).toBe(expected);
+    },
+  );
+
+  it('ends when the owner decides on the clock-in', async () => {
+    const a = await heldIn('10 08:00');
+    await asOwner('post', `/punch-issues/${a.id}/reject`);
+    expect(await punchAt('10 09:00')).toBe('SIGNATURE_REQUIRED');
+    const b = await heldIn('10 10:00');
+    expect((await approve(b.id)).status).toBe(204);
+    expect(await punchAt('10 17:00')).toBe('out');
+    expect((await held()).map((h) => h[3])).toEqual(['rejected', 'approved']);
+  });
+
+  it('never holds a clock-out of someone who really is clocked in', async () => {
+    await prisma.timeEntry.create({ data: { userId: ben.id, clockIn: at('10 07:00'), clockInReceivedAt: at('10 07:00') } });
+    await heldIn('10 08:00');
+    const out = saved('out', '10 12:00');
+    setNow('10 12:01');
+    await sync(out);
+    expect(await spans()).toEqual([[at('10 07:00'), at('10 12:00')]]);
+    await sign();
+    expect(await punchAt('10 13:00')).toBe('in'); // the clock-out was the one punch after it
+  });
+
+  it('a saved clock-out waits too, and a saved clock-in keeps its own action', async () => {
+    const [i, o] = [await heldIn('10 08:00'), saved('out', '10 17:00')];
+    setNow('10 18:00');
+    await sync(o);
+    expect((await held()).map((h) => [h[0], h[2]])).toEqual([['in', 'NOT_SIGNED'], ['out', 'NOT_SIGNED']]);
+    expect((await approve(i.id)).status).toBe(204);
+    expect((await approve(o.id)).status).toBe(204);
+    expect(await minutes()).toBe(540);
+
+    await heldIn('11 08:00');
+    await sign();
+    const again = saved('in', '11 13:00');
+    setNow('11 13:01');
+    await sync(again); // the next punch, so held although he has signed
+    expect((await held()).slice(2).map((h) => [h[0], h[2]])).toEqual([['in', 'NOT_SIGNED'], ['in', 'NOT_SIGNED']]);
+    expect(await punchAt('11 17:00')).toBe('PUNCH_HELD'); // going home, after that clock-in
+    expect(await punchAt('11 17:05')).toBe('in');
+  });
+});
+
+describe('saved clock-ins (SIGN-5)', () => {
+  it('are judged by the time of the punch, not of the sync', async () => {
+    setNow('10 07:00');
+    await publishBoth();
+    setNow('10 08:30');
+    await sign();
+    setNow('10 09:00');
+    await sync(saved('in', '10 08:00'), saved('in', '10 08:45'));
+    // 08:45 is after signing, but it is the one punch after a held clock-in.
+    expect((await held()).map((h) => h[1])).toEqual([at('10 08:00'), at('10 08:45')]);
+
+    setNow('11 08:30');
+    await publish('contract', true);
+    setNow('11 09:00');
+    await sync(saved('in', '11 08:00'));
+    expect((await spans()).at(-1)).toEqual([at('11 08:00'), null]);
+    expect(await held()).toHaveLength(2);
+  });
+
+  it('from before both were published count as normal', async () => {
+    setNow('10 07:00');
+    await publish('contract');
+    setNow('10 09:00');
+    await publish('nda');
+    setNow('10 10:00');
+    await sync(saved('in', '10 08:00'));
+    expect(await held()).toEqual([]);
+    setNow('10 18:00');
+    await sync(saved('out', '10 17:00')); // clocked in before he had to sign
+    expect(await minutes()).toBe(540);
+  });
+
+  it('a whole offline day is held once, makes the pay pending, and can be approved unsigned', async () => {
+    await publishBoth();
+    await asOwner('put', `/staff/${ben.id}/rate`, { dailyRate: 65000, effectiveFrom: '2026-12-01' });
+    await prisma.shift.create({ data: { staffId: ben.id, start: at('10 08:00'), end: at('10 17:00') } });
+    const [i, o] = [saved('in', '10 08:00'), saved('out', '10 17:00')];
+    setNow('11 09:00');
+    await sync(i, o);
+    await sync(i, o);
+    expect((await asOwner('get', '/punch-issues')).body).toMatchObject([
+      { id: i.id, action: 'in', reason: 'NOT_SIGNED', status: 'open' }, { id: o.id, action: 'out', reason: 'NOT_SIGNED', status: 'open' },
+    ]);
+    const day = async () =>
+      (await asOwner('get', '/payroll?from=2026-12-01&to=2026-12-15')).body.staff[0].days.find((d: any) => d.date === '2026-12-10');
+    expect(await day()).toMatchObject({ pay: null, flags: ['NEEDS_CHECKING'] });
+    expect((await approve(i.id)).status).toBe(204);
+    expect((await approve(o.id)).status).toBe(204);
+    expect(await spans()).toEqual([[at('10 08:00'), at('10 17:00')]]);
+    expect(await day()).toMatchObject({ pay: 65000, flags: [] });
+    expect(await punchAt('11 10:00')).toBe('SIGNATURE_REQUIRED');
+  });
+
+  it('an earlier in and out next to existing work are held as a pair', async () => {
+    setNow('10 07:00');
+    await prisma.timeEntry.create({ data: { userId: ben.id, clockIn: at('10 13:00'), clockOut: at('10 17:00') } });
+    await publishBoth();
+    setNow('10 18:00');
+    const i = saved('in', '10 08:00');
+    await sync(i, saved('out', '10 12:00'));
+    expect((await held()).map((h) => h[2])).toEqual(['NOT_SIGNED', 'NOT_SIGNED']);
+    expect((await approve(i.id)).status).toBe(204);
+    expect(await minutes()).toBe(480);
+  });
+
+  it('other reasons stay as they are, and approving and corrections need no signature', async () => {
+    await publishBoth();
+    setNow('10 09:00');
+    const wrong = saved('in', '10 08:00', '1111');
+    await sync(wrong, saved('unknown', '10 08:30'));
+    expect((await held()).map((h) => h[2])).toEqual(['WRONG_PIN', 'NO_ACTION']);
+    expect((await approve(wrong.id)).status).toBe(204);
+    const filed = await device('post', '/kiosk/corrections').send({
+      staffId: ben.id, pin: PIN, date: '2026-12-09', clockIn: at('09 08:00'), clockOut: at('09 12:00'), reason: 'Forgot',
+    });
+    expect(filed.status).toBe(201);
+    expect((await asOwner('post', `/corrections/${filed.body.id}/approve`, { replaceEntryIds: [] })).status).toBe(204);
+    expect(await spans()).toEqual([[at('09 08:00'), at('09 12:00')], [at('10 08:00'), null]]);
+  });
+
+  it('a rejected one adds no hours and is kept', async () => {
+    await publishBoth();
+    setNow('10 09:00');
+    const p = saved('in', '10 08:00');
+    await sync(p);
+    expect((await asOwner('post', `/punch-issues/${p.id}/reject`)).status).toBe(204);
+    expect([await spans(), (await held()).map((h) => h[3])]).toEqual([[], ['rejected']]);
+    expect((await issues())[0].decidedById).toBe(owner);
+  });
+});
+
+it('nothing in the logs shows a PIN, signature or address (SIGN-8)', async () => {
+  const written: string[] = [];
+  for (const m of ['error', 'log', 'warn', 'info', 'debug'] as const) {
+    vi.spyOn(console, m).mockImplementation((...args) => void written.push(JSON.stringify(args)));
+  }
+  await publishBoth();
+  const p = saved('in', '10 08:00');
+  setNow('10 09:00');
+  // Fails in the database while saving, which is logged.
+  await prisma.$executeRawUnsafe(`CREATE TRIGGER fail_one BEFORE INSERT ON kiosk_punches BEGIN SELECT RAISE(ABORT, 'disk'); END`);
+  try {
+    const res = await device('post', '/kiosk/punches/sync').send({ sentAt: new Date().toISOString(), pendingCount: 0, punches: [p] });
+    expect(res.body).toEqual({ received: [] }); // stays on the tablet
+  } finally {
+    await prisma.$executeRawUnsafe('DROP TRIGGER fail_one');
+  }
+  await prisma.$executeRawUnsafe(`CREATE TRIGGER fail_two BEFORE INSERT ON document_signatures BEGIN SELECT RAISE(ABORT, 'disk'); END`);
+  try {
+    const { version, revision } = (await as('ben@test.com', 'get', '/me/documents')).body[0];
+    const body = { version, revision, fullName: 'Ben Reyes', address: '9 Rizal Ave', signature: png().toString('base64') };
+    expect((await as('ben@test.com', 'post', '/me/documents/contract/sign', body)).status).toBe(500);
+  } finally {
+    await prisma.$executeRawUnsafe('DROP TRIGGER fail_two');
+  }
+  await sync(p);
+  await sign();
+  expect(written).toHaveLength(2);
+  for (const secret of [PIN, p.encryptedPin, 'Rizal', 'Reyes', png().toString('base64').slice(0, 24)]) {
+    expect(written.join()).not.toContain(secret);
+  }
+});

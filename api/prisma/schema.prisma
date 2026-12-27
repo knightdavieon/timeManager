@@ -34,6 +34,9 @@ model User {
   restDayDecisions        RestDayDecision[] @relation("restDayDecisionStaff")
   decidedRestDayDecisions RestDayDecision[] @relation("restDayDecisionDecider")
 
+  employment EmploymentDetails?
+  signatures DocumentSignature[]
+
   @@map("users")
 }
 
@@ -306,4 +309,49 @@ model RestDayDecision {
 
   @@index([staffId, date])
   @@map("rest_day_decisions")
+}
+
+// Every published version of the contract and the NDA; the highest version per type is the current
+// one. No rows means nothing is published. Never change or delete rows.
+model DocumentVersion {
+  id            Int      @id @default(autoincrement())
+  type          String // "contract" | "nda"
+  version       Int // 1, 2, 3... per type
+  title         String
+  text          String // as typed by the owner, with its {{fill-ins}}
+  requireResign Boolean // whether signatures on earlier versions stop counting
+  publishedAt   DateTime
+
+  @@unique([type, version])
+  @@map("document_versions")
+}
+
+// Signed documents, with everything as it was at signing. Personal data: never log it. Never change
+// or delete rows.
+model DocumentSignature {
+  id        String   @id @default(cuid())
+  staffId   String
+  staff     User     @relation(fields: [staffId], references: [id])
+  type      String // "contract" | "nda"
+  version   Int
+  title     String
+  text      String // with the person's details filled in, exactly as they read it
+  fullName  String // as typed when signing
+  address   String
+  signature Bytes // PNG
+  signedAt  DateTime
+
+  @@unique([staffId, type, version])
+  @@map("document_signatures")
+}
+
+// Job details for the documents. No row, or null, means not set.
+model EmploymentDetails {
+  staffId        String  @id
+  staff          User    @relation(fields: [staffId], references: [id])
+  position       String?
+  startDate      String? // Manila "YYYY-MM-DD"
+  employmentType String? // "probationary" | "regular" | "part-time"
+
+  @@map("employment_details")
 }
