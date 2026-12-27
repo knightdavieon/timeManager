@@ -16,6 +16,7 @@ tables hold the only copy of what was signed. Decide open punch issues if you ca
 the database file, check out `v1.2.1`, then in `api/` run `npm ci`, `npx prisma generate` and
 `npm run build`, and rebuild `web`. Do not run `prisma migrate dev` or `migrate reset`. While rolled
 back, nobody has to sign, and signed documents are kept but cannot be seen.
+Run `npm ci` in `web` before building it, start the API again, and reload every tablet.
 
 ## 1.2.1 (not released)
 - Fixed: wood plank lines ran down the side menu, kiosk header and login card
