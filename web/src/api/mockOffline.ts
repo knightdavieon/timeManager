@@ -32,8 +32,19 @@ type Punch = Pick<PunchIssue, 'id' | 'staffId' | 'action' | 'punchedAt' | 'recei
 
 const conflict = () => new ApiError(409, 'PUNCH_CONFLICT', 'Punch does not fit the existing entries.');
 
+/** The signing rule, as far as saved punches need it. */
+interface Signing {
+  mustSign: (staffId: string, at: string) => boolean;
+  holdsNext: (staffId: string, at: string) => boolean;
+}
+
 /** The saved-punch side of the mock. It leaves out replacing automatic clock-outs and working out lateness. */
-export function createMockOffline(people: Person[], entries: TimeEntry[], issues: PunchIssue[]) {
+export function createMockOffline(
+  people: Person[],
+  entries: TimeEntry[],
+  issues: PunchIssue[],
+  signing: Signing = { mustSign: () => false, holdsNext: () => false },
+) {
   let keys: Promise<{ pinKey: PinKey; privateKey: CryptoKey }> | undefined;
   const received = new Set<string>();
 
@@ -126,6 +137,8 @@ export function createMockOffline(people: Person[], entries: TimeEntry[], issues
       for (const [i, { punch, person, reason: problem }] of checked.entries()) {
         if (applied.has(punch)) continue;
         let reason = problem;
+        const heldFor = punch.action === 'in' ? signing.mustSign : signing.holdsNext;
+        if (!reason && heldFor(punch.staffId, punch.punchedAt)) reason = 'NOT_SIGNED';
         if (!reason) {
           // The person's next good punch in this request, if it is a clock out.
           const next = checked.slice(i + 1).find((c) => !c.reason && c.punch.staffId === punch.staffId)?.punch;

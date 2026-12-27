@@ -298,6 +298,7 @@ export function createMockPayroll({ staff, shifts, entries, issues, devices, lea
 
   return {
     cutoffDay: () => settings.cutoffDay,
+    rateOn,
 
     /** The caller has checked that this is the owner. */
     handle(method: HttpMethod, path: string, query: URLSearchParams, body: unknown): unknown {

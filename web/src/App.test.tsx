@@ -47,7 +47,7 @@ describe('login and role routing', () => {
       ['Time', 'Timesheet', 'Punch issues', 'Requests'],
       ['Schedule', 'Shifts', 'Bulk'],
       ['Pay', 'Payroll', 'Pay settings'],
-      ['Team', 'Staff'],
+      ['Team', 'Staff', 'Documents'],
       ['Settings', 'Devices', 'Logo', 'Change password'],
     ]);
     expect(menu).toHaveAttribute('aria-expanded', 'false');
@@ -65,14 +65,14 @@ describe('login and role routing', () => {
     expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
-  it.each(['dashboard', 'shifts', 'timesheet', 'timesheet/print', 'staff', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
+  it.each(['dashboard', 'shifts', 'timesheet', 'timesheet/print', 'staff', 'documents', 'documents/signed/u-staff/sig-1', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
     tokenStore.set('mock-token-u-staff');
     renderAt(`/owner/${page}`);
     expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Shifts' })).not.toBeInTheDocument();
   });
 
-  it.each(['shifts', 'hours', 'password'])('owners are sent away from /staff/%s', async (page) => {
+  it.each(['shifts', 'hours', 'documents', 'password'])('owners are sent away from /staff/%s', async (page) => {
     tokenStore.set('mock-token-u-owner');
     renderAt(`/staff/${page}`);
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();

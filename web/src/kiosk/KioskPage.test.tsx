@@ -160,6 +160,26 @@ describe('kiosk punch', () => {
     expect(calls('/kiosk/staff')).toHaveLength(2);
   });
 
+  it('sends someone who has not signed to their own phone', async () => {
+    const { calls } = pairedKiosk(failPunch(403, 'SIGNATURE_REQUIRED'));
+    await enterPin('Sam Staff', '1234');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not clocked in.*sign your documents.*own phone/);
+    expect(screen.getByRole('heading', { name: 'Who are you?' })).toBeInTheDocument();
+    expect(screen.queryByText('Clocked in')).not.toBeInTheDocument();
+    expect(calls('/kiosk/punches/sync').every((r) => (r.body as { punches: unknown[] }).punches.length === 0)).toBe(true);
+  });
+
+  it('says a punch was kept for the owner, and leaves the PIN pad so it is not sent again', async () => {
+    const { calls } = pairedKiosk(failPunch(409, 'PUNCH_HELD'));
+    await enterPin('Sam Staff', '1234');
+    const result = await screen.findByRole('status');
+    expect(result).toHaveTextContent('Saved for an owner to review. You are not clocked in.');
+    expect(screen.queryByRole('button', { name: 'Enter' })).not.toBeInTheDocument();
+    await userEvent.setup().click(button('Done'));
+    expect(screen.getByRole('heading', { name: 'Who are you?' })).toBeInTheDocument();
+    expect(calls('/kiosk/punch')).toHaveLength(1);
+  });
+
   // With a PIN key the punch is saved first: see offline.test.tsx.
   it('returns to pairing when revoked at punch time, saying the punch was not saved without a PIN key', async () => {
     pairedKiosk((req) => {

@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 
 export class ApiError extends Error {
@@ -10,6 +11,12 @@ export class ApiError extends Error {
 export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });
 };
+
+/** What may be logged about an unexpected error. Prisma's validation errors quote the values that were sent. */
+export function logText(err: unknown): string {
+  if (err instanceof Prisma.PrismaClientValidationError) return err.name;
+  return err instanceof Error ? err.message : 'unknown';
+}
 
 // Never echo request bodies here: they may contain passwords or PINs.
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -26,6 +33,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Body is not valid JSON' } });
     return;
   }
-  console.error('Unhandled error:', err instanceof Error ? err.message : 'unknown');
+  console.error('Unhandled error:', logText(err));
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Internal server error' } });
 };

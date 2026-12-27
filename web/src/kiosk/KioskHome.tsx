@@ -30,6 +30,8 @@ type Step =
   | { view: 'ask'; staff: KioskStaff }
   | { view: 'result'; result: PunchResult; asked?: PunchAction }
   | { view: 'saved'; staff: KioskStaff; action: SavedAction; punchedAt: string }
+  /** The server kept the punch for the owner. The person is not clocked in. */
+  | { view: 'held'; staff: KioskStaff }
   /** Has its own steps and timers. */
   | { view: 'request'; kind: RequestKind };
 
@@ -240,10 +242,14 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
         note = await showKept(person, outcome.punchedAt, outcome.kind === 'saved' ? action! : null);
       }
     } catch (err) {
-      setError(kioskErrorMessage(err));
-      if (err instanceof ApiError && err.code === 'STAFF_INACTIVE') {
-        setStep({ view: 'names' });
-        void staff.refresh();
+      const code = err instanceof ApiError ? err.code : null;
+      if (code === 'PUNCH_HELD') {
+        // Recorded, so leave the PIN pad: another try would be a new punch.
+        setStep({ view: 'held', staff: person });
+      } else {
+        setError(kioskErrorMessage(err));
+        if (code === 'STAFF_INACTIVE' || code === 'SIGNATURE_REQUIRED') setStep({ view: 'names' });
+        if (code === 'STAFF_INACTIVE') void staff.refresh();
       }
     }
     release(note);
@@ -429,6 +435,22 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
                   this was recorded as a clock {step.result.action}. If that is wrong, tell the owner.
                 </p>
               )}
+            </div>
+            <button type="button" className="primary" onClick={showNames}>
+              Done
+            </button>
+          </section>
+        )}
+
+        {step.view === 'held' && (
+          <section className="card punch-result punch-saved">
+            <span className="mark">
+              <Icon name="clock" size={48} />
+            </span>
+            <div role="status">
+              <h1>{step.staff.name}</h1>
+              <p className="punch-action">Saved for an owner to review. You are not clocked in.</p>
+              <p className="notice">Your earlier clock in is also waiting for the owner. Next time you start work, clock in as usual.</p>
             </div>
             <button type="button" className="primary" onClick={showNames}>
               Done

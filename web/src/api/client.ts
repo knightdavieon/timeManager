@@ -10,6 +10,8 @@ import type {
   CorrectionInput,
   DailyRate,
   Device,
+  DocumentType,
+  Employment,
   Holiday,
   HolidayInput,
   KioskConfig,
@@ -18,16 +20,22 @@ import type {
   LeaveInput,
   LoginResponse,
   LogoType,
+  MyDocument,
+  OwnerDocument,
   PairingCode,
   Payroll,
   PaySettings,
   PinKey,
+  PublishInput,
   PunchAction,
   PunchIssue,
   PunchResult,
   Shift,
   RestDayDecisionInput,
   ShortDecisionInput,
+  SignatureStatus,
+  SignedDocument,
+  SignInput,
   SyncInput,
   TimeEntry,
   TimesheetRow,
@@ -37,6 +45,11 @@ import type {
 
 /** A kiosk request without an answer by then counts as unclear, and the punch is saved on the tablet. */
 export const KIOSK_TIMEOUT_MS = 8_000;
+
+/** Reading documents decides where staff land after login, so it must not hang. */
+export const DOCUMENTS_TIMEOUT_MS = 15_000;
+/** Signing and publishing must end in a clear answer, also when a phone loses its signal. */
+export const SIGN_TIMEOUT_MS = 60_000;
 
 type Query = Record<string, string | undefined>;
 
@@ -63,8 +76,8 @@ export function createApi(
   getToken: () => string | null = () => null,
   getDeviceToken: () => string | null = () => null,
 ) {
-  const user = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
-    transport({ method, path, body, token: getToken() }) as Promise<T>;
+  const user = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs?: number) =>
+    transport({ method, path, body, token: getToken(), ...(timeoutMs && { timeoutMs }) }) as Promise<T>;
   const kiosk = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
     transport({ method, path, body, deviceToken: getDeviceToken(), timeoutMs: KIOSK_TIMEOUT_MS }) as Promise<T>;
 
@@ -174,6 +187,24 @@ export function createApi(
         token: getToken(),
         blob: true,
       }) as Promise<Blob>,
+
+    // Documents and signing (owner)
+    listDocuments: () => user<OwnerDocument[]>('GET', '/documents'),
+    /** Saves a new version. */
+    publishDocument: (type: DocumentType, body: PublishInput) =>
+      user<OwnerDocument>('PUT', `/documents/${encodeURIComponent(type)}`, body, SIGN_TIMEOUT_MS),
+    getEmployment: (staffId: string) => user<Employment>('GET', `/staff/${encodeURIComponent(staffId)}/employment`),
+    setEmployment: (staffId: string, body: Employment) =>
+      user<Employment>('PUT', `/staff/${encodeURIComponent(staffId)}/employment`, body),
+    signatureStatus: () => user<SignatureStatus[]>('GET', '/signatures/status'),
+    listSignatures: (staffId: string) => user<SignedDocument[]>('GET', `/signatures${qs({ staffId })}`),
+
+    // Documents and signing (staff, own only)
+    myDocuments: () => user<MyDocument[]>('GET', '/me/documents', undefined, DOCUMENTS_TIMEOUT_MS),
+    mySignatures: () => user<SignedDocument[]>('GET', '/me/signatures'),
+    /** Safe to repeat: once signed, the server answers ALREADY_SIGNED. */
+    signDocument: (type: DocumentType, body: SignInput) =>
+      user<void>('POST', `/me/documents/${encodeURIComponent(type)}/sign`, body, SIGN_TIMEOUT_MS),
 
     // Logo. Reading it needs no login; `data` is base64.
     getLogo: () => transport({ method: 'GET', path: '/branding/logo', blob: true }) as Promise<Blob>,

@@ -112,6 +112,22 @@ There is no migration, so v1.0.0 runs on the same database and nothing in it has
 While on v1.0.0, wrong logins are not limited, `HOST` is ignored and the API listens on every address
 of the machine, so make sure the firewall blocks its port. A password that was reset stays reset.
 
+### Rolling back documents and signing (v1.3)
+The migration `20261231000000_documents` only adds the tables `document_versions`,
+`document_signatures` and `employment_details`, so v1.2.1 runs on the new database. **Keep the
+database as it is**; do not drop the tables, as they hold the only copy of what was signed.
+1. Decide the open punch issues first if you can.
+2. Stop the API and copy the database file.
+3. `git checkout v1.2.1`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
+   Do not run `prisma migrate dev` or `migrate reset`.
+4. Roll `web/` back with it.
+
+While on v1.2.1, nobody has to sign and nobody is stopped from clocking in. Signed documents are kept
+but cannot be seen. Punches held as `NOT_SIGNED` stay on Punch issues and can be approved or rejected
+there. After updating again (with `npm run db:deploy`) everything is back and the rule applies again.
+Saved punches are judged by what was published and signed at their own time, so a clock-in by someone
+unsigned that a tablet made during the rollback and sends after it is held.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -179,7 +195,8 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 - Stored in the `logos` table, so a database backup includes it. The limit is 1 MB (1,048,576 bytes)
   after decoding. `data` is plain base64, without a `data:` prefix.
 - The contents are checked by the format's opening bytes and end marker; the image is not fully decoded.
-- `PUT /settings/logo` accepts bodies up to 1500kb; every other route keeps the 100kb limit.
+- `PUT /settings/logo` accepts bodies up to 1500kb; signing accepts
+  300kb (see below) and every other route keeps the 100kb limit.
 
 ## Automatic closing of open entries
 - An open entry is closed at the first Manila midnight after its clock-in, unless it belongs to an
@@ -207,7 +224,7 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 - A punch that is malformed, could not be saved, or reuses an id for another person is left out of
   `received` and added to the device's `pendingCount`.
 - If several reasons apply, the first of `UNKNOWN_KEY`, `WRONG_PIN`, `STAFF_INACTIVE`,
-  `FUTURE_TIME`, then `UNMATCHED` or `OVERLAP`, is given. Unknown staff and staff without a PIN are
+  `FUTURE_TIME`, `NOT_SIGNED`, then `UNMATCHED` or `OVERLAP`, is given. Unknown staff and staff without a PIN are
   `WRONG_PIN`.
 - An unanswered punch (`unknown`) is only ever `WRONG_PIN` or `NO_ACTION`. So `NO_ACTION` can also
   mean that the PIN could not be checked (unknown key), or that the person is inactive. Approving it
@@ -229,6 +246,40 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   online clock-in right after it starts where that entry ends.
 - `lateMinutes` is worked out on every read from the current shifts, in whole minutes rounded down.
   Editing a past shift changes it, and entries from before this release get it too.
+
+## Documents and signing
+- Every publish adds a row to `document_versions`, and every signature one to `document_signatures`
+  with the filled-in text, name, address and image. No code changes or deletes either.
+- Both hold personal data, so keep database copies private. Unexpected errors while signing are
+  logged without their details, because a database error can quote the values.
+- A title can have neither [brackets] nor fill-ins. A text has at most 20,000 characters. Fill-ins
+  must be typed exactly: `{{ name }}` with spaces is refused.
+- Fill-ins read like `January 16, 2027` and `1,250.00`.
+- `revision` is a hash of the version and the text as filled in for that person, so it changes only
+  if something they read changes. `missing` lists only details the text uses.
+- For an unpublished document staff get status `unpublished`, version 0 and an empty text.
+- `PUT /staff/:id/employment` needs all three fields; null clears one.
+- `/me/documents` and `/me/signatures` are for staff; owners get `FORBIDDEN`.
+- A signature must be one intact PNG (checksums, image data that unpacks, nothing after the end) of
+  at most 204,800 bytes, as plain base64 without a `data:` prefix. The signing route accepts bodies
+  up to 300kb.
+- `ALREADY_SIGNED` is checked before `VERSION_CHANGED`, so trying again after a lost answer says that
+  it worked. `VERSION_CHANGED` comes before `DETAILS_MISSING`.
+- A signature counts if its version is at least the last one published with `requireResign`, or any
+  version if there is none. In the status list `needs_to_sign` can have a version: an older one.
+
+**Clocking in** (`src/signingRule.ts`)
+- What counts is what was published and signed up to the time of the punch. Clocking out, approvals
+  and corrections never look at signatures.
+- `NOT_SIGNED` comes before `UNMATCHED` and `OVERLAP`. An unanswered punch stays `NO_ACTION`.
+- After a clock-in held as `NOT_SIGNED`, the person's next punch is held as well, until the owner
+  decides on the clock-in or a forgotten clock-out would be closed. A punch that closes an open
+  record is never held, and wrong PINs do not count as the next punch.
+- Online that punch is stored as `out`, also without an id from the tablet. A saved punch keeps the
+  In or Out that was chosen on the tablet; if it is an In, the punch after it is held too.
+- An open `NO_ACTION` punch of someone unsigned at its `punchedAt` counts like a held clock-in, also
+  when its PIN could not be checked, as that is not stored. It stops counting once the owner has
+  answered "out", even if that approval was a `PUNCH_CONFLICT`.
 
 ## Correction and leave requests
 - Both take the PIN in the request, checked by the same code and with the same lockout count as
