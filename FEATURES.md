@@ -1,14 +1,24 @@
 # timeManager features
 
-Written by the PO for v1.3, 2026-12-27. This says what each feature must do. Exact routes, data
-and calculation rules are in `API_CONTRACT.md`.
+Written by the PO for v1.3 on 2026-12-27, updated for v1.4 on 2026-12-28. This says what each feature
+must do. Exact routes, data and calculation rules are in `API_CONTRACT.md`.
 
 - **Built** means it is in a tagged release.
+- **Built and merged, not live** means the code is in `main`, but the cafe does not use it yet.
 - **Approved** means the owner agreed to it, and it is not built yet.
 - **Not approved** means it is only an idea. Do not build it.
 
-The owner approved the "must" priorities on 2026-12-27. All people in the examples are made up. All
-times are Manila time.
+| Section | What it holds | State |
+|---|---|---|
+| 1 | Up to v1.2.1 | Built |
+| 2 to 4 | v1.3 signing, owner decisions, before publishing | Built and merged, not live |
+| 5 | Ideas | Not approved |
+| **6** | **v1.4: the punch after an unanswered one, and a safe update** | **Approved, not built** |
+| **7** | **What is still needed from the owner** | **Waiting for the owner** |
+| **8** | **Contract wording for v1.4, ready to paste** | **Approved, not merged yet** |
+
+The owner approved the "must" priorities for v1.3 and v1.4 on 2026-12-27. All people in the examples are made
+up. All times are Manila time.
 
 ## 1. Already built (up to v1.2.1)
 
@@ -26,9 +36,23 @@ times are Manila time.
 
 Not confirmed yet: the offline test on the real tablet, and whether the live app already runs v1.2.1.
 
-**Signing is not built.** No code for it exists in `api/` or `web/`, or on the worker branches.
+## 2. v1.3: contract and NDA signing (built and merged, not live)
 
-## 2. v1.3: contract and NDA signing (approved, not built)
+**State on 2026-12-28:** SIGN-1 to SIGN-8 are built and in `main`. QA passed them. In
+`v1.3-acceptance.md`, 71 of 77 criteria are accepted, none is rejected, and 6 need the owner to try
+them: SIGN-3 items 1 to 4, SIGN-7 item 4 and SIGN-8 item 3. I have no record of those tries yet.
+
+**Do not update the live app from the tag `v1.3.0`.** The tag was made before the signing code was
+merged, so it has no signing in it. The app code in `main` is the code QA tested.
+
+**The plan (decision 27):**
+1. The owner does the 6 tries (tests A, B and C in `v1.3-acceptance.md`).
+2. If they all pass, `main` is tagged `v1.3.1`. The old tag `v1.3.0` stays where it is.
+3. The owner puts `v1.3.1` live. v1.4 follows later.
+
+If a try fails, there is no tag until it is fixed and checked again. v1.4 code must not be merged into
+`main` before the `v1.3.1` tag is made, or the tag would hold untested work. `CHANGELOG.md` still lists
+signing under 1.3.0; the PM should list it under 1.3.1.
 
 **Why:** the cafe needs every staff member's signed Employment Agreement and Non-Disclosure
 Agreement on record, without chasing paper.
@@ -178,6 +202,8 @@ For: owners and staff. Priority: must. Board: B24, F30.
     - If Ben had already signed before 8:00 AM, this rule does not apply: his 5:00 PM punch follows
       the normal rules.
 
+    v1.4 adds one case: an unanswered punch that follows a waiting clock-in. See PUNCH-1.
+
 Out of scope: a waiting period, exceptions for one person, blocking schedules, hours or requests.
 
 ### SIGN-5 Offline clock-ins by someone who has not signed
@@ -254,18 +280,22 @@ For: owners. Priority: must. Board: B24.
 
 Out of scope: updating the live server. The owner does that.
 
-### Moved to the next release: database backup button
-For: owners. Priority: later. Not part of v1.3. The owner agreed to it (owners only, password asked
-again), but moved it on 2026-12-27. Its criteria will be written when that release starts. Until
-then, the daily backup in the server guide is the way to save the data.
+### Cancelled: database backup button
+Not part of v1.3, v1.4 or any later release. The owner moved it out of v1.3, then cancelled it on
+2026-12-27 (decision 28). The app gets no backup download. The daily backup in the server guide,
+`docs/PRODUCTION_UBUNTU24.md`, stays the way to save the data. `ROADMAP.md` still lists the button for
+the next release; the PM should mark it cancelled there.
 
 ## 3. Owner decisions
 
 All on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
 option A for the lunch break case (18). After the first QA round, the owner approved 19 and 20, which
-add to 3, 16 and 18. The owner also approved:
+add to 3, 16 and 18. Decision 21 came with the v1.3 acceptance and is for v1.4. For 22 to 27, the owner
+chose the recommended option A for all six v1.4 questions. Decision 28 then cancelled the backup button,
+and with it decisions 10 and 22 to 24. They stay in the list as a record only. Decisions 29 and
+30 approve the v1.4 wording and the last rare case. The owner also approved:
 
-- the "must" priority for SIGN-1 to SIGN-8;
+- the "must" priority for SIGN-1 to SIGN-8, and for PUNCH-1 and SAFE-1;
 - the wording in `API_CONTRACT.md`, section "Documents and signing: decisions (v1.3)".
 
 | No. | Decision | Where |
@@ -279,7 +309,7 @@ add to 3, 16 and 18. The owner also approved:
 | 7 | If a detail changes while someone is reading, they must read and sign the new text. | SIGN-3 |
 | 8 | Staff can open their exact signed copy. | SIGN-3 |
 | 9 | The owner sees "signed" or "needs to sign" for each person and document. | SIGN-7 |
-| 10 | The database backup button moves to the next release. | End of section 2 |
+| 10 | **Cancelled by 28.** The database backup button moves to the next release. | End of section 2 |
 | 11 | The text uses the account name. The typed name and address go with the signature. | SIGN-2, SIGN-7 |
 | 12 | The printed copy has a blank line for the cafe's signature. | SIGN-7 |
 | 13 | Publishing with an unknown fill-in is refused. | SIGN-1 |
@@ -290,6 +320,16 @@ add to 3, 16 and 18. The owner also approved:
 | 18 | Lunch break: only the one punch after the waiting clock-in is saved for review. Later punches follow the normal rules. Decision 19 covers a second saved clock-in. | SIGN-4 |
 | 19 | A saved clock-in that waits only because it follows a waiting clock-in also counts as a waiting clock-in. The punch after it is saved for review too. | SIGN-4 |
 | 20 | A punch with no In or Out answer, from someone who had not signed at that time, counts like a waiting clock-in. The next punch is saved for review too. | SIGN-4 |
+| 21 | v1.4: a punch with no In or Out answer that follows a waiting clock-in also makes the next punch saved for review, even if the person has signed since. | PUNCH-1 |
+| 22 | **Cancelled by 28.** How the backup file is locked with a separate password. | None |
+| 23 | **Cancelled by 28.** No restore button; written restore steps instead. | None |
+| 24 | **Cancelled by 28.** Limits for wrong passwords on the backup button. | None |
+| 25 | v1.4: if several punches in a row have no answer, each one passes the rule on to the next punch, until an answered clock-out or the end of the day. | PUNCH-1 |
+| 26 | v1.4: if the owner rejects the waiting clock-in but the unanswered punch after it is still waiting, the next punch is still saved for review. | PUNCH-1 |
+| 27 | v1.3 goes live first. After the owner's 6 tries pass, `main` is tagged `v1.3.1` and that goes live. The tag `v1.3.0` is left alone. v1.4 follows. | Section 2, SAFE-1 |
+| 28 | The manual database backup button is cancelled. A download button in the app makes it more vulnerable. v1.4 is only the unanswered-punch fix and the safe update. | End of section 2, section 6 |
+| 29 | The v1.4 contract wording is approved exactly as written in section 8. | Section 8 |
+| 30 | v1.4: if the owner rejects the unanswered punch first and leaves the clock-in waiting, the normal rules apply to the next punch, as in v1.3. | PUNCH-1 |
 
 ## 4. Before the owner publishes
 
@@ -311,5 +351,129 @@ read them first.
 - Pausing the clock-in rule if documents were published by mistake.
 - A list of staff with missing job details, shown before publishing.
 - A reminder to staff who have not signed.
+- Automatic backups to a cloud drive.
+- Saving the punch after **any** unanswered one for review, for everyone. Today, if Ana answers nothing
+  at 1:00 PM, her 5:00 PM punch clocks her in. PUNCH-1 fixes this only after a waiting clock-in.
 
 Older ideas are in the backlog in `ROADMAP.md`.
+
+## 6. v1.4 (approved, not built)
+
+v1.4 is only PUNCH-1 and SAFE-1. PUNCH-1 is the one change the owner approved. SAFE-1 is the usual release
+rule from `ROADMAP.md`, not a new feature. The owner approved the "must" priority for both on 2026-12-27.
+Decisions 21, 25, 26, 27, 29 and 30 are included below. The backup button is cancelled (decision 28). Work
+cannot start until the approved wording in section 8 is merged.
+
+### PUNCH-1 The punch after an unanswered one is saved for review
+For: owners and staff. Priority: must. Adds to SIGN-4, items 11 to 13.
+
+**Why:** in v1.3, Ben can be clocked **in** by mistake when he goes home.
+
+"Waiting clock-in" means the same as in SIGN-4: a clock-in saved because the person had not signed, or
+one that counts like it under items 12 and 13.
+
+The day used below: Ben earns ₱650 and his shift is 8:00 AM to 5:00 PM. His offline 8:00 AM clock-in is
+waiting for review. He signs both documents at 8:30 AM. At 1:00 PM the tablet is offline; he enters his
+correct PIN but answers neither In nor Out.
+
+1. At 5:00 PM the internet is back and he enters his correct PIN: the punch is saved for review as a
+   clock-out. The tablet says: "Saved for an owner to review. You are not clocked in."
+2. Punch issues then shows all three punches: 8:00 AM, 1:00 PM with no answer, and 5:00 PM as a
+   clock-out. The day's pay is pending, not ₱0.
+3. The reason shown for the 5:00 PM punch is true. It does not say that Ben had not signed at 1:00 PM.
+   Today's text would: "Their punch before this one was held because they had not signed their documents."
+4. The owner approves 8:00 AM, then 5:00 PM, and rejects 1:00 PM: the timesheet shows 8:00 AM to 5:00 PM,
+   9 hours, and the day pays ₱650.
+5. Only the one punch is saved this way. After the 5:00 PM clock-out, his next punch follows the normal
+   rules: on Tuesday at 8:00 AM he is clocked in.
+6. The tablet is still offline at 5:00 PM and he answers "Out": after it reconnects, that punch waits on
+   Punch issues too. The same punch sent twice appears once.
+7. The rule ends when the app would close a forgotten clock-out, as in SIGN-4 item 10:
+   - He makes no 5:00 PM punch. His punch on Tuesday at 8:00 AM is a new clock-in.
+   - His shift is 10:00 PM to 6:00 AM, his 10:00 PM clock-in is waiting, he signs at 10:30 PM, and his
+     2:00 AM punch has no answer: a punch at 6:10 AM is saved for review, and one at 7:30 AM is a new
+     clock-in.
+8. The owner approves the 8:00 AM clock-in at 3:00 PM: Ben is now really clocked in, so his 5:00 PM punch
+   clocks him out as normal.
+9. The owner answers "Out" for the 1:00 PM punch before 5:00 PM, and the app says it does not fit yet:
+   the answer is kept, and Ben's next punch follows the normal rules, as in v1.3.
+10. The 1:00 PM punch had a wrong PIN: it does not count as Ben's punch. His 5:00 PM punch is still saved
+    for review, because it is the first one after the waiting 8:00 AM clock-in.
+11. Known cost, the same as in v1.3 item 13. Ben's unanswered punch was at 12:00 noon, going to lunch. At
+    1:00 PM he comes back and enters his PIN: it is saved for review and he is told he is not clocked in.
+    He enters it again at 1:01 PM and is clocked in at 1:01 PM.
+12. Nothing changes for Ana, who had signed and has no waiting clock-in: after an unanswered punch, her
+    next punch follows the normal rules, as today.
+13. Several punches in a row with no answer: each one passes the rule on to the next.
+    - Ben answers nothing at 12:00 noon and nothing at 1:00 PM. His 5:00 PM punch is saved for review as a
+      clock-out, with the message in 1. All four punches are on Punch issues.
+    - After that clock-out, his next punch follows the normal rules, as in 5.
+    - The end time in 7 does not move. On the 10:00 PM to 6:00 AM shift he also answers nothing at
+      6:30 AM: a punch at 7:30 AM is still a new clock-in.
+14. The owner rejects the 8:00 AM clock-in at 3:00 PM but leaves the unanswered 1:00 PM punch waiting:
+    - Ben's 5:00 PM punch is still saved for review as a clock-out, with the message in 1.
+    - If he was in fact starting work at 5:00 PM, he is told he is not clocked in. He enters his PIN again at
+      5:01 PM and is clocked in at 5:01 PM.
+    - If the owner had rejected the 8:00 AM clock-in before 1:00 PM, nothing was waiting at 1:00 PM, so the
+      normal rules apply.
+15. The opposite order, a rare case: the owner rejects the unanswered 1:00 PM punch at 3:00 PM but leaves the
+    8:00 AM clock-in waiting. The normal rules apply, as in v1.3:
+    - Ben's 5:00 PM punch to go home clocks him **in** by mistake, and the owner fixes his ₱650 day by hand.
+    - Deciding the 8:00 AM punch first avoids this.
+
+Out of scope: clock-ins waiting for other reasons, such as a wrong PIN; an unanswered punch that follows a
+waiting clock-**out**; changing how the tablet asks In or Out.
+
+### SAFE-1 The update is safe for the live app
+For: owners. Priority: must.
+
+1. On a test copy of v1.3.1 with existing data, every staff member, shift, punch, request, rate and signed
+   document is the same after the update to v1.4 as before.
+2. A tablet that still shows v1.3.1 can send its saved punches, and none are lost.
+3. After going back to v1.3.1, the app runs on the same database. Punches saved by PUNCH-1
+   are still on Punch issues and the owner can decide them.
+4. The rollback steps are written in `CHANGELOG.md`.
+
+Out of scope: updating the live server, which the owner does, and updating straight from v1.2.1 to v1.4.
+
+## 7. What is still needed from the owner
+
+No v1.4 questions are open. The wording, the priorities and the last rare case were approved on 2026-12-27.
+
+**To do, before v1.4 work starts**
+- Merge the PR that adds the section 8 wording to `API_CONTRACT.md`.
+
+**To do or confirm, before v1.3.1 goes live**
+- The 6 tries: tests A, B and C in `v1.3-acceptance.md`.
+- Which version the live app runs now. QA tested the update and the way back only from v1.2.1.
+
+## 8. Contract wording for v1.4
+
+**Approved by the owner on 2026-12-27, exactly as written below** (decision 29). It is not in the project yet:
+the chief adds this exact text through a PR, and the owner merges it.
+
+### `API_CONTRACT.md`: paste at the end of the file
+
+No existing line is changed or removed. `CLAUDE.md` and `docs/SPECIFICATION.md` need no change for v1.4.
+
+```markdown
+
+## Unanswered punches after a held "in" (v1.4)
+Adds to the held "in" rule in "Documents and signing: decisions (v1.3)".
+- An unanswered punch that is the person's next punch after a held
+  "in" also counts like a held "in", even if they had signed by then:
+  the next punch with a correct PIN is held too.
+- The same goes for an unanswered punch that comes next after one that
+  counts this way. Each one passes the rule on to the next punch.
+- An unanswered punch counts this way only while it is open and the
+  owner has not answered "out" for it.
+- It still counts if the owner has rejected the punch before it, as
+  long as that punch was open at the unanswered punch's punchedAt.
+- The time limit does not move. It stays that of the held "in" that
+  the first of these unanswered punches followed.
+- If the person has an open time entry, their next punch closes it as
+  usual and is not held.
+- A punch with reason WRONG_PIN does not count as the person's punch.
+- PUNCH_HELD, its message, the reason NOT_SIGNED and the action "out"
+  stay the same.
+```

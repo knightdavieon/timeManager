@@ -422,3 +422,22 @@ X-Device-Token and an internet connection, and share the PIN lockout of punching
   An unanswered punch from someone unsigned at that time counts
   like a held "in": the next punch with a correct PIN is held too.
 - Signing never blocks approving held punches or corrections.
+
+## Unanswered punches after a held "in" (v1.4)
+Adds to the held "in" rule in "Documents and signing: decisions (v1.3)".
+- An unanswered punch that is the person's next punch after a held
+  "in" also counts like a held "in", even if they had signed by then:
+  the next punch with a correct PIN is held too.
+- The same goes for an unanswered punch that comes next after one that
+  counts this way. Each one passes the rule on to the next punch.
+- An unanswered punch counts this way only while it is open and the
+  owner has not answered "out" for it.
+- It still counts if the owner has rejected the punch before it, as
+  long as that punch was open at the unanswered punch's punchedAt.
+- The time limit does not move. It stays that of the held "in" that
+  the first of these unanswered punches followed.
+- If the person has an open time entry, their next punch closes it as
+  usual and is not held.
+- A punch with reason WRONG_PIN does not count as the person's punch.
+- PUNCH_HELD, its message, the reason NOT_SIGNED and the action "out"
+  stay the same.
