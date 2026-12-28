@@ -39,14 +39,19 @@ Open revision questions (pay):
 - Material Design 3 (with HIG basics for touch and clarity), cafe look. Mockups first.
 
 ## v1.2 (owner go): new design, grouped menu, owner dashboard, printing timesheets
-## v1.3 (agreed, not started)
-- (building) Contract and NDA signing on the staff member's own phone, with drawn signature;
+## v1.3 (done, live 2026-12-28)
+- Contract and NDA signing on the staff member's own phone, with drawn signature;
   required before they can clock in; printing optional
 
-## v1.4 (planned)
+## v1.4 (done, live 2026-12-28)
 - After a waiting clock-in, an unanswered In/Out also holds the next punch (PUNCH-1)
 
 Cancelled by the owner 2026-12-27: the database backup button (a download in the app adds risk).
+
+## Later release (agreed by the owner 2026-12-28, not yet planned)
+- Tablet: after a rejected clock-in, do not say it is still waiting
+- Hold the going-home punch even when a correction for later that day was approved while
+  earlier punches still wait (needs contract wording first)
 
 ## Release rules
 - Build only what the current milestone needs.
