@@ -62,9 +62,9 @@ Current batch: 12 (v1.0.1, security)
 - [ ] Review: F29 (frontend) Staff signing on their phone: SIGN-3, SIGN-6
 - [ ] Review: F30 (frontend) Owner documents, job details, signed list, messages: SIGN-1, 2, 4, 5, 7
 
-## v1.4 (planned, waiting for go)
-- [ ] B25 (backend) Hold the punch after an unanswered one: PUNCH-1, SAFE-1
-- [ ] F31 (frontend) True reason on Punch issues: PUNCH-1 item 3
+## v1.4 (in review, waiting for owner to merge)
+- [ ] Review: B25 (backend) Hold the punch after an unanswered one: PUNCH-1, SAFE-1
+- [ ] Review: F31 (frontend) True reason on Punch issues: PUNCH-1 item 3
 
 ## Later (not in v1)
 - [ ] Owner correction of missed or wrong punches, with an audit trail
