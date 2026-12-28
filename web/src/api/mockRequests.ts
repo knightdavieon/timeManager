@@ -90,7 +90,12 @@ export function createMockRequests(entries: TimeEntry[], seed: boolean, cutoffDa
       throw new ApiError(409, 'PUNCH_CONFLICT', 'These hours overlap other hours.');
     }
     for (const e of replaced) entries.splice(entries.indexOf(e), 1);
-    entries.push(newEntry(`e-${c.id}`, c.staffId, c.clockIn, c.clockOut));
+    // Not punches, so there is no received time.
+    entries.push({
+      ...newEntry(`e-${c.id}`, c.staffId, c.clockIn, c.clockOut),
+      clockInReceivedAt: null,
+      clockOutReceivedAt: null,
+    });
     c.replacedEntries = replaced.map(({ clockIn, clockOut }) => ({ clockIn, clockOut }));
     c.originalClockIn = replaced[0]?.clockIn ?? null;
     c.originalClockOut = replaced[0]?.clockOut ?? null;

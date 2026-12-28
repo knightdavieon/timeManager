@@ -183,6 +183,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   const documents = createMockDocuments({
     staff: () => users.filter((u) => u.role === 'staff'),
     shifts: () => shifts,
+    entries,
     issues,
     rateOn: payroll.rateOn,
   });

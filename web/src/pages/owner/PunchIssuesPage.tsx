@@ -28,7 +28,7 @@ function reasonText(issue: PunchIssue): string {
     return `Nobody answered In or Out on the tablet. ${ANSWER_TEXT[issue.action]} was chosen on this page.`;
   }
   if (issue.reason === 'NOT_SIGNED' && issue.action === 'out') {
-    return 'Their punch before this one was held because they had not signed their documents. If it is still waiting, approve it first.';
+    return 'An earlier punch of theirs was still waiting for review, so this one was saved for review too. Check the earlier one first.';
   }
   return REASON_TEXT[issue.reason] ?? 'This punch needs a check.';
 }
