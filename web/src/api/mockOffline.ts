@@ -137,14 +137,18 @@ export function createMockOffline(
       for (const [i, { punch, person, reason: problem }] of checked.entries()) {
         if (applied.has(punch)) continue;
         let reason = problem;
-        const heldFor = punch.action === 'in' ? signing.mustSign : signing.holdsNext;
-        if (!reason && heldFor(punch.staffId, punch.punchedAt)) reason = 'NOT_SIGNED';
+        const follows = () => signing.holdsNext(punch.staffId, punch.punchedAt);
+        if (!reason && punch.action === 'in' && (signing.mustSign(punch.staffId, punch.punchedAt) || follows())) {
+          reason = 'NOT_SIGNED';
+        }
         if (!reason) {
           // The person's next good punch in this request, if it is a clock out.
           const next = checked.slice(i + 1).find((c) => !c.reason && c.punch.staffId === punch.staffId)?.punch;
           const out = punch.action === 'in' && entryAfter(punch) && next?.action === 'out' ? next : undefined;
           reason = apply(punch, out);
           if (!reason && out) applied.add(out);
+          // A clock out that closes a real entry is never held by the signing rule.
+          if (reason && punch.action === 'out' && follows()) reason = 'NOT_SIGNED';
         }
         if (reason) {
           issues.push({

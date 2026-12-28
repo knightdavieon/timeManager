@@ -14,6 +14,7 @@ import type {
   SignatureStatus,
   SignedDocument,
   SignInput,
+  TimeEntry,
 } from './types';
 
 const TYPES: DocumentType[] = ['contract', 'nda'];
@@ -39,12 +40,17 @@ interface Sources {
   /** Everyone who clocks in, also inactive people. */
   staff: () => (Person & { active: boolean })[];
   shifts: () => Shift[];
+  entries: TimeEntry[];
   issues: PunchIssue[];
   rateOn: (staffId: string, date: string) => number | undefined;
 }
 
+/** A punch by this person. One that went straight into the entries has only a time. */
+type OwnPunch = Pick<PunchIssue, 'staffId' | 'punchedAt'> &
+  Partial<Pick<PunchIssue, 'action' | 'reason' | 'status' | 'decidedAt'>>;
+
 /** Documents and signing. In memory only, like the rest of the mock. */
-export function createMockDocuments({ staff, shifts, issues, rateOn }: Sources) {
+export function createMockDocuments({ staff, shifts, entries, issues, rateOn }: Sources) {
   const versions: Record<DocumentType, Version[]> = { contract: [], nda: [] };
   const employment = new Map<string, Employment>();
   const signed: SignedDocument[] = [];
@@ -121,6 +127,45 @@ export function createMockDocuments({ staff, shifts, issues, rateOn }: Sources) 
     );
     if (overnight) return Date.parse(overnight.end) + GRACE_MS;
     return Date.parse(manilaToUtc(addDays(manilaDay(at), 1), '00:00'));
+  }
+
+  const mustSign = (staffId: string, at: string) =>
+    TYPES.every((type) => inForce(type, at).current) && TYPES.some((type) => !isSigned(staffId, type, at));
+
+  /** The person's own punches before that time, oldest first: held or decided ones, and times in their entries. */
+  function punchesBefore(staffId: string, at: string): OwnPunch[] {
+    // For these two reasons it may have been anyone.
+    const own: OwnPunch[] = issues.filter(
+      (i) => i.staffId === staffId && i.reason !== 'WRONG_PIN' && i.reason !== 'UNKNOWN_KEY',
+    );
+    const known = new Set(own.map((i) => Date.parse(i.punchedAt)));
+    const recorded = entries
+      .filter((e) => e.userId === staffId)
+      // Times from a correction have no received time: they are not punches.
+      .flatMap((e) => [e.clockInReceivedAt && e.clockIn, e.clockOutReceivedAt && e.clockOut])
+      .filter((time) => time !== null)
+      // An approved punch is in both lists.
+      .filter((time) => !known.has(Date.parse(time)))
+      .map((punchedAt) => ({ staffId, punchedAt }));
+    return [...own, ...recorded]
+      .filter((p) => Date.parse(p.punchedAt) < Date.parse(at))
+      .sort((a, b) => Date.parse(a.punchedAt) - Date.parse(b.punchedAt));
+  }
+
+  /**
+   * Until when the last of these punches holds the next one, or null if it does not. It must be open, or have
+   * been open at `openAt` when that is given. An unanswered punch passes on the limit of the one before it.
+   */
+  function holdsUntil(punches: OwnPunch[], openAt?: string): number | null {
+    const last = punches.at(-1);
+    if (!last?.reason || last.action === 'out') return null;
+    const decidedLater = openAt && last.decidedAt && Date.parse(last.decidedAt) > Date.parse(openAt);
+    if (last.status !== 'open' && !decidedLater) return null;
+    if (last.reason === 'NOT_SIGNED') return dueToClose(last.staffId, last.punchedAt);
+    if (last.reason !== 'NO_ACTION') return null;
+    const passedOn = holdsUntil(punches.slice(0, -1), last.punchedAt);
+    if (passedOn !== null && Date.parse(last.punchedAt) < passedOn) return passedOn;
+    return mustSign(last.staffId, last.punchedAt) ? dueToClose(last.staffId, last.punchedAt) : null;
   }
 
   return {
@@ -208,18 +253,12 @@ export function createMockDocuments({ staff, shifts, issues, rateOn }: Sources) 
     },
 
     /** Both documents were published by then, and this person had not signed one of them. */
-    mustSign: (staffId: string, at: string) =>
-      TYPES.every((type) => inForce(type, at).current) && TYPES.some((type) => !isSigned(staffId, type, at)),
+    mustSign,
 
-    /** A clock in held for a missing signature also holds the one punch after it, until it would have been closed. */
+    /** Whether the person's last punch before `at` makes this one wait for the owner too. */
     holdsNext(staffId: string, at: string): boolean {
-      const held = issues.filter((i) => i.staffId === staffId && i.reason === 'NOT_SIGNED');
-      const last = held
-        .filter((i) => i.action === 'in' && i.status === 'open' && i.punchedAt < at)
-        .sort((a, b) => a.punchedAt.localeCompare(b.punchedAt))
-        .at(-1);
-      if (!last || Date.parse(at) >= dueToClose(staffId, last.punchedAt)) return false;
-      return !held.some((i) => i.action === 'out' && i.punchedAt > last.punchedAt);
+      const until = holdsUntil(punchesBefore(staffId, at));
+      return until !== null && Date.parse(at) < until;
     },
   };
 }
