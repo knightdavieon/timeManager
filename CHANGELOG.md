@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 (not released)
+## 1.4.0 (live 2026-12-28)
 - After a clock-in that is waiting for review, a punch with no In or Out answer also holds the
   person's next punch, so going home is not recorded as a clock-in
 - Clearer reason on Punch issues for punches held this way
@@ -13,7 +13,7 @@ database file. Check out `v1.3.1`, then in `api/` run `npm ci`, `npx prisma gene
 Do not run `prisma migrate dev` or `migrate reset`. Start the API and reload every tablet. Held
 punches stay on Punch issues; the old going-home mistake can happen again.
 
-## 1.3.1 (not released)
+## 1.3.1 (tagged; went live as part of 1.4.0)
 Tag `v1.3.0` has no signing code. Do not deploy it; use `v1.3.1`.
 
 - Owners publish an Employment Agreement and a Non-Disclosure Agreement; staff read and sign them on
