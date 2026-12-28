@@ -205,7 +205,7 @@ describe('punches held for a missing signature', () => {
     );
     await waitFor(() =>
       expect(screen.getByRole('row', { name: /Clock out/ })).toHaveTextContent(
-        'Their punch before this one was held because they had not signed their documents. If it is still waiting, approve it first.',
+        'An earlier punch of theirs was still waiting for review, so this one was saved for review too. Check the earlier one first.',
       ),
     );
   });

@@ -1,3 +1,4 @@
+import type { KioskPunch, Prisma } from '@prisma/client';
 import { closingRule } from './autoClose';
 import { prisma } from './db';
 import { DOCUMENT_TYPES, requiredVersion } from './documents';
@@ -21,36 +22,40 @@ export async function hasSignedAt(staffId: string, at: Date): Promise<boolean> {
 }
 
 /**
- * Whether a punch at `at` is the first one after a clock-in still held as NOT_SIGNED, and early
- * enough to be its clock-out. Such a punch is held too. An unanswered punch (NO_ACTION) of someone
- * unsigned at that time counts as such a clock-in, unless the owner has answered "out".
- * Call it inside runExclusive.
+ * The person's last punch before `at` if it can count as a held clock-in: held as NOT_SIGNED with
+ * "in", or unanswered without the owner's answer "out". Null if another punch came after it.
+ * `statuses` says which decisions on it are allowed.
  */
-export async function followsHeldClockIn(staffId: string, at: Date): Promise<boolean> {
+async function lastIfHeldIn(
+  staffId: string,
+  at: Date,
+  until: Prisma.DateTimeFilter,
+  statuses: Prisma.KioskPunchWhereInput[],
+): Promise<KioskPunch | null> {
   const held = await prisma.kioskPunch.findFirst({
     where: {
       staffId,
-      status: 'open',
       punchedAt: { lt: at },
-      OR: [
-        { reason: 'NOT_SIGNED', action: 'in' },
-        { reason: 'NO_ACTION', action: { not: 'out' } },
+      AND: [
+        { OR: statuses },
+        {
+          OR: [
+            { reason: 'NOT_SIGNED', action: 'in' },
+            { reason: 'NO_ACTION', action: { not: 'out' } },
+          ],
+        },
       ],
     },
     orderBy: { punchedAt: 'desc' },
   });
-  if (!held) return false;
-  // Signed by then: a normal punch, which is also the one punch after any earlier held clock-in.
-  if (held.reason === 'NO_ACTION' && (await hasSignedAt(staffId, held.punchedAt))) return false;
-  const { dueAt } = await closingRule({ userId: staffId, clockIn: held.punchedAt });
-  if (at >= dueAt) return false;
+  if (!held) return null;
 
-  const between = { gt: held.punchedAt, lte: at };
+  const between = { gt: held.punchedAt, ...until };
   const recorded = await prisma.kioskPunch.count({
     // For these two reasons the PIN was wrong or could not be checked, so it may have been anyone.
     where: { staffId, punchedAt: between, OR: [{ reason: null }, { reason: { notIn: ['WRONG_PIN', 'UNKNOWN_KEY'] } }] },
   });
-  if (recorded) return false;
+  if (recorded) return null;
   // Punches sent without an id are only in the entries. Those of corrections have no received time.
   const inEntries = await prisma.timeEntry.count({
     where: {
@@ -61,5 +66,36 @@ export async function followsHeldClockIn(staffId: string, at: Date): Promise<boo
       ],
     },
   });
-  return inEntries === 0;
+  return inEntries === 0 ? held : null;
+}
+
+/**
+ * Until when a punch found by `lastIfHeldIn` holds the next one, or null if it does not.
+ * An unanswered punch counts if it follows a punch that counts, whose time limit it keeps, or if
+ * the person was unsigned at that time.
+ */
+async function holdsUntil(punch: KioskPunch): Promise<Date | null> {
+  const { staffId, punchedAt } = punch;
+  if (punch.reason === 'NO_ACTION') {
+    // The one before it only had to be open at that time: the owner may have rejected it since.
+    const before = await lastIfHeldIn(staffId, punchedAt, { lt: punchedAt }, [
+      { status: 'open' },
+      { status: 'rejected', decidedAt: { gt: punchedAt } },
+    ]);
+    const limit = before && (await holdsUntil(before));
+    if (limit && punchedAt < limit) return limit;
+    if (await hasSignedAt(staffId, punchedAt)) return null;
+  }
+  return (await closingRule({ userId: staffId, clockIn: punchedAt })).dueAt;
+}
+
+/**
+ * Whether a punch at `at` is the first one after a clock-in still held as NOT_SIGNED, or after an
+ * unanswered punch that counts like one, and early enough to be its clock-out. Such a punch is
+ * held too. Call it inside runExclusive.
+ */
+export async function followsHeldClockIn(staffId: string, at: Date): Promise<boolean> {
+  const held = await lastIfHeldIn(staffId, at, { lte: at }, [{ status: 'open' }]);
+  const limit = held && (await holdsUntil(held));
+  return limit !== null && at < limit;
 }

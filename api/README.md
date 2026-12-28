@@ -128,6 +128,17 @@ there. After updating again (with `npm run db:deploy`) everything is back and th
 Saved punches are judged by what was published and signed at their own time, so a clock-in by someone
 unsigned that a tablet made during the rollback and sends after it is held.
 
+### Rolling back the punch after an unanswered one (v1.4)
+No database change, so v1.3.1 runs on the same database. Keep it as it is.
+1. Stop the API and copy the database file.
+2. `git checkout v1.3.1`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
+   Do not run `prisma migrate dev` or `migrate reset`.
+3. Roll `web/` back with it.
+
+Punches held by the new rule are ordinary `NOT_SIGNED` ones: they stay on Punch issues and can be
+approved or rejected there. While on v1.3.1, the punch after an unanswered one that follows a held
+clock-in can clock the person in by mistake again.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -280,6 +291,10 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 - An open `NO_ACTION` punch of someone unsigned at its `punchedAt` counts like a held clock-in, also
   when its PIN could not be checked, as that is not stored. It stops counting once the owner has
   answered "out", even if that approval was a `PUNCH_CONFLICT`.
+- An open `NO_ACTION` punch that is the next punch after a held clock-in counts the same way, also
+  for someone who had signed by then, and passes it on to an unanswered punch after it (v1.4). The
+  time limit stays that of the held clock-in, also if the person was still unsigned. The punch
+  before it may have been rejected since, if it was still open at the `punchedAt` of the later one.
 
 ## Correction and leave requests
 - Both take the PIN in the request, checked by the same code and with the same lockout count as

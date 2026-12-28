@@ -4,7 +4,7 @@ import { encryptPin } from '../kiosk/pinCrypto';
 import { manilaToUtc } from '../time';
 import { createApi } from './client';
 import { createMockTransport, MOCK_KIOSK } from './mock';
-import type { DocumentType, SavedPunch } from './types';
+import type { DocumentType, SavedAction, SavedPunch } from './types';
 
 const PNG = 'iVBORw0KGgoAAAA=';
 const DAY = '2027-01-10';
@@ -27,10 +27,10 @@ function server() {
     await api.signDocument(type, { version, revision, fullName: 'Ben Cruz', address: 'Cebu', signature: PNG });
   }
   const punch = () => ben.punch(BEN, PIN, `online-${n++}`);
-  async function saved(action: 'in' | 'out', time: string, day = DAY): Promise<SavedPunch> {
+  async function saved(action: SavedAction, time: string, day = DAY, pin = PIN): Promise<SavedPunch> {
     const { pinKey } = await ben.kioskConfig();
     const punchedAt = manilaToUtc(day, time);
-    return { id: `saved-${n++}`, staffId: BEN, action, punchedAt, pinKeyId: pinKey.id, encryptedPin: await encryptPin(pinKey, PIN) };
+    return { id: `saved-${n++}`, staffId: BEN, action, punchedAt, pinKeyId: pinKey.id, encryptedPin: await encryptPin(pinKey, pin) };
   }
   const sync = (...punches: SavedPunch[]) =>
     ben.syncPunches({ sentAt: new Date().toISOString(), pendingCount: 0, punches });
@@ -181,5 +181,174 @@ describe('mock clock-in rule', () => {
     const later = await start();
     at('07:30', '2027-01-11');
     await expect(later.punch()).rejects.toEqual(refused('SIGNATURE_REQUIRED'));
+  });
+});
+
+describe('mock rule for the punch after an unanswered one (PUNCH-1)', () => {
+  const NEXT = '2027-01-11';
+
+  /** Ben's 8:00 AM clock in is waiting, he signed at 8:30, and each of `times` is a punch with no answer. */
+  async function waiting(...times: string[]) {
+    const s = server();
+    at('07:00');
+    await s.publish('nda');
+    await s.publish('contract');
+    const morning = await s.saved('in', '08:00');
+    at('08:30');
+    await s.sign('nda');
+    await s.sign('contract');
+    const unanswered = [];
+    for (const time of times) unanswered.push(await s.saved('unknown', time));
+    at(times.at(-1) ?? '08:31');
+    await s.sync(morning, ...unanswered);
+    return { ...s, morning, unanswered };
+  }
+  const held = (punch: Promise<unknown>) => expect(punch).rejects.toEqual(refused('PUNCH_HELD'));
+
+  it('holds the one punch after it, and the owner can put the day right', async () => {
+    const { owner, punch, issues, morning, unanswered } = await waiting('13:00');
+    at('17:00');
+    await held(punch());
+    expect(await issues()).toEqual([
+      ['in', 'NOT_SIGNED', 'open'],
+      ['unknown', 'NO_ACTION', 'open'],
+      ['out', 'NOT_SIGNED', 'open'],
+    ]);
+    const evening = (await owner.listPunchIssues())[2];
+    await owner.approvePunchIssue(morning.id);
+    await owner.approvePunchIssue(evening.id);
+    await owner.rejectPunchIssue(unanswered[0].id);
+    expect((await owner.timesheet({ staffId: BEN }))[0].totalMinutes).toBe(540);
+    at('08:00', NEXT);
+    expect(await punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('holds a saved answer too, once, and passes on from a saved clock in', async () => {
+    const { punch, saved, sync, issues } = await waiting('12:00');
+    const back = await saved('in', '13:00');
+    const home = await saved('out', '17:00');
+    at('17:30');
+    await sync(back, home);
+    await sync(back, home);
+    expect((await issues()).slice(2)).toEqual([
+      ['in', 'NOT_SIGNED', 'open'],
+      ['out', 'NOT_SIGNED', 'open'],
+    ]);
+    expect(await punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('passes the rule along several unanswered punches, until the end of the day', async () => {
+    const { punch, issues } = await waiting('12:00', '13:00');
+    at('17:00');
+    await held(punch());
+    expect(await issues()).toHaveLength(4);
+    at('17:01');
+    expect(await punch()).toMatchObject({ action: 'in' });
+
+    const forgot = await waiting('12:00', '13:00');
+    at('08:00', NEXT);
+    expect(await forgot.punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('keeps the time limit of the waiting clock in on an overnight shift', async () => {
+    const night = async (...times: string[]) => {
+      const s = server();
+      at('07:00');
+      await s.publish('nda');
+      await s.publish('contract');
+      await s.owner.createShift({ staffId: BEN, start: manilaToUtc(DAY, '22:00'), end: manilaToUtc(NEXT, '06:00') });
+      const start = await s.saved('in', '22:00');
+      at('22:30');
+      await s.sign('nda');
+      await s.sign('contract');
+      const unanswered = [];
+      for (const time of times) unanswered.push(await s.saved('unknown', time, NEXT));
+      at(times.at(-1)!, NEXT);
+      await s.sync(start, ...unanswered);
+      return s;
+    };
+    const home = await night('02:00');
+    at('06:10', NEXT);
+    await held(home.punch());
+    const later = await night('02:00', '06:30');
+    at('07:30', NEXT);
+    expect(await later.punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('clocks out as normal once the clock in is approved, online or saved', async () => {
+    const online = await waiting('13:00');
+    await online.owner.approvePunchIssue(online.morning.id);
+    at('17:00');
+    expect(await online.punch()).toMatchObject({ action: 'out' });
+
+    const offline = await waiting('13:00');
+    await offline.owner.approvePunchIssue(offline.morning.id);
+    at('17:00');
+    await offline.sync(await offline.saved('out', '17:00'));
+    expect(await offline.issues()).toHaveLength(2);
+    expect((await offline.owner.timesheet({ staffId: BEN }))[0].totalMinutes).toBe(540);
+  });
+
+  it('stops when the owner answered "out" or rejected the unanswered punch', async () => {
+    const answered = await waiting('13:00');
+    const answer = answered.owner.approvePunchIssue(answered.unanswered[0].id, 'out');
+    await expect(answer).rejects.toEqual(refused('PUNCH_CONFLICT'));
+    at('17:00');
+    expect(await answered.punch()).toMatchObject({ action: 'in' });
+
+    const rejected = await waiting('13:00');
+    at('15:00');
+    await rejected.owner.rejectPunchIssue(rejected.unanswered[0].id);
+    at('17:00');
+    expect(await rejected.punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('still holds after the clock in is rejected, but only if it was waiting at the unanswered punch', async () => {
+    const after = await waiting('13:00');
+    at('15:00');
+    await after.owner.rejectPunchIssue(after.morning.id);
+    at('17:00');
+    await held(after.punch());
+    at('17:01');
+    expect(await after.punch()).toMatchObject({ action: 'in' });
+
+    const before = await waiting();
+    at('10:00');
+    await before.owner.rejectPunchIssue(before.morning.id);
+    at('13:00');
+    await before.sync(await before.saved('unknown', '13:00'));
+    at('17:00');
+    expect(await before.punch()).toMatchObject({ action: 'in' });
+  });
+
+  it('does not take an approved correction for a punch', async () => {
+    const { owner, ben, punch } = await waiting('13:00');
+    const times = { clockIn: manilaToUtc(DAY, '14:00'), clockOut: manilaToUtc(DAY, '15:00') };
+    at('16:00');
+    await ben.requestCorrection(BEN, PIN, { date: DAY, ...times, reason: 'Forgot' });
+    const [correction] = await owner.listCorrections();
+    await owner.approveCorrection(correction.id, []);
+    at('17:00');
+    await held(punch());
+  });
+
+  it('does not count a wrong PIN, and changes nothing without a waiting clock in', async () => {
+    const wrong = await waiting();
+    at('13:00');
+    await wrong.sync(await wrong.saved('unknown', '13:00', DAY, '0000'));
+    expect((await wrong.issues())[1]).toEqual(['unknown', 'WRONG_PIN', 'open']);
+    at('17:00');
+    await held(wrong.punch());
+
+    const s = server();
+    at('07:00');
+    await s.publish('nda');
+    await s.publish('contract');
+    await s.sign('nda');
+    await s.sign('contract');
+    at('13:00');
+    await s.sync(await s.saved('unknown', '13:00'));
+    at('17:00');
+    expect(await s.punch()).toMatchObject({ action: 'in' });
   });
 });
