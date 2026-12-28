@@ -43,8 +43,10 @@ Open revision questions (pay):
 - (building) Contract and NDA signing on the staff member's own phone, with drawn signature;
   required before they can clock in; printing optional
 
-## Next release, after v1.3 (moved by the owner 2026-12-27)
-- Manual database backup button: owners only, password asked again
+## v1.4 (planned)
+- After a waiting clock-in, an unanswered In/Out also holds the next punch (PUNCH-1)
+
+Cancelled by the owner 2026-12-27: the database backup button (a download in the app adds risk).
 
 ## Release rules
 - Build only what the current milestone needs.

@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.3.0 (not released)
+## 1.3.1 (not released)
+Tag `v1.3.0` has no signing code. Do not deploy it; use `v1.3.1`.
+
 - Owners publish an Employment Agreement and a Non-Disclosure Agreement; staff read and sign them on
   their own phones
 - Once both are published, staff who have not signed cannot clock in; their saved punches are held
