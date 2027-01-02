@@ -581,7 +581,7 @@ The daily backup keeps one file per day, so this run replaces today's earlier on
 
 For going from v1.4.0 to v1.5.0. Do the steps in order, on the server, as your own user (`ubuntu`).
 Run one block at a time and wait until it is done. **If you see an error, stop and do not go on.** To go
-back, use [Rolling back from v1.5](#rolling-back-from-v15).
+back, use [Rolling back from v1.5](#rolling-back-from-v15). If you are the app user (after step 3), type `exit` first.
 
 Before you start:
 
@@ -665,7 +665,8 @@ After the update, the main owner will be: Liza Cruz <liza@yourcafe.com>
 - **Right person:** go on, and skip step 7.
 - **Wrong person, or it says "switched off":** write down the email of the right owner. Go on, and do step 7.
   Do not run `set-main-owner` now: it cannot work before step 6.
-- **No owner, an error, or you are not sure:** do not go on. The database has not changed yet.
+- **No owner, an error, or you are not sure:** do not go on. The database has not changed yet, but the app
+  is still stopped: type `exit`, then follow [Rolling back from v1.5](#rolling-back-from-v15).
 
 ### 6. Update the database and the screens
 
@@ -675,7 +676,8 @@ This only adds to the database. Accounts, passwords, PINs and punches stay.
 cd ~/app/api && npm run db:deploy
 ```
 
-It must say that all migrations have been successfully applied. Then:
+It must say that all migrations have been successfully applied. (Updating a second time, after going back,
+it says `No pending migrations to apply.`, which is also fine.) Then:
 
 ```bash
 cp -r ~/app/web/dist/. /var/www/timemanager/
@@ -724,7 +726,8 @@ private (see [step 10](#10-daily-backup)).
 
 ### Rolling back from v1.5
 
-Use this if the app does not work after the update. **Keep the current database**: v1.4.0 can use it. Do
+Use this if the app does not work after the update, or if you stopped partway. Start as your own user
+(`ubuntu`): if you are the app user, type `exit` first. **Keep the current database**: v1.4.0 can use it. Do
 not put the backup back, because that loses every punch made since.
 
 If v1.5 still works, first check that the tablet shows **Unsynced punches: 0**, and decide the waiting applications.
@@ -766,7 +769,9 @@ While you are on v1.4.0:
 - A removed co-owner still has no access, but **any owner can switch any other owner on or off**, also the main owner.
 - Personal details are kept, but not shown.
 
-To go to v1.5 again, do the steps of this section again. In step 4, do not add the cafe name a second time.
+To go to v1.5 again, do the steps of this section again. In step 1, use `before-v1.5.0-again.db` so that the
+first backup is kept. In step 4, do not add the cafe name a second time. In step 5 the line begins
+`The main owner is:`.
 
 ## Rolling back
 
