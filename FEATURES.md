@@ -1,7 +1,7 @@
 # timeManager features
 
-Written by the PO for v1.3 on 2026-12-27, updated for v1.4 on 2026-12-28. This says what each feature
-must do. Exact routes, data and calculation rules are in `API_CONTRACT.md`.
+Written by the PO for v1.3 on 2026-12-27, updated for v1.4 on 2026-12-28 and for v1.5 on
+2027-01-02. This says what each feature must do. Exact routes, data and calculation rules are in `API_CONTRACT.md`.
 
 - **Built** means it is in a tagged release.
 - **Built and merged, not live** means the code is in `main`, but the cafe does not use it yet.
@@ -11,13 +11,20 @@ must do. Exact routes, data and calculation rules are in `API_CONTRACT.md`.
 | Section | What it holds | State |
 |---|---|---|
 | 1 | Up to v1.2.1 | Built |
-| 2 to 4 | v1.3 signing, owner decisions, before publishing | Built and merged, not live |
+| 2 to 4 | v1.3 signing, owner decisions, before publishing | Built, live since 2026-12-28 |
 | 5 | Ideas | Not approved |
-| **6** | **v1.4: the punch after an unanswered one, and a safe update** | **Approved, not built** |
-| **7** | **What is still needed from the owner** | **Waiting for the owner** |
-| **8** | **Contract wording for v1.4, ready to paste** | **Approved, not merged yet** |
+| 6 | v1.4: the punch after an unanswered one, and a safe update | Built, live since 2026-12-28 |
+| 7 | What was needed from the owner before v1.4 | Past, see section 12 for now |
+| 8 | Contract wording for v1.4 | Approved, in the contract |
+| **9** | **v1.5: locks, co-owners, employee links, two fixes** | **Approved on 2027-01-02, not built** |
+| 10 | Open questions for v1.5 | None open |
+| **11** | **Contract mismatches and needed changes for v1.5** | **Exact wording still to be approved** |
+| **12** | **What is still needed from the owner** | **Waiting for the owner** |
 
-The owner approved the "must" priorities for v1.3 and v1.4 on 2026-12-27. All people in the examples are made
+This table is the current state. Sections 2, 6, 7 and 8 keep the words they had before v1.4 went live, such as "not live"
+and "not built".
+
+The owner approved the "must" priorities for v1.3 and v1.4 on 2026-12-27, and for v1.5 on 2027-01-02. All people in the examples are made
 up. All times are Manila time.
 
 ## 1. Already built (up to v1.2.1)
@@ -34,7 +41,7 @@ up. All times are Manila time.
 | Alerts | Missed clock-out by Telegram, off until it is set up. |
 | Screens | Cafe design, grouped menu, owner dashboard, logo, printed timesheets with or without money. |
 
-Not confirmed yet: the offline test on the real tablet, and whether the live app already runs v1.2.1.
+Not done yet: the offline test on the real tablet. It must be done before the v1.5 live update (section 12).
 
 ## 2. v1.3: contract and NDA signing (built and merged, not live)
 
@@ -288,7 +295,7 @@ the next release; the PM should mark it cancelled there.
 
 ## 3. Owner decisions
 
-All on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
+Decisions 31 to 51, for v1.5, are in section 9. Those below are all on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
 option A for the lunch break case (18). After the first QA round, the owner approved 19 and 20, which
 add to 3, 16 and 18. Decision 21 came with the v1.3 acceptance and is for v1.4. For 22 to 27, the owner
 chose the recommended option A for all six v1.4 questions. Decision 28 then cancelled the backup button,
@@ -354,6 +361,15 @@ read them first.
 - Automatic backups to a cloud drive.
 - Saving the punch after **any** unanswered one for review, for everyone. Today, if Ana answers nothing
   at 1:00 PM, her 5:00 PM punch clocks her in. PUNCH-1 fixes this only after a waiting clock-in.
+
+Added with v1.5, none of them asked for by the owner:
+- A second login step for owners, such as a code from an app.
+- Signing out all other devices when someone changes their own password.
+- A Telegram alert when a login is locked everywhere, or when an application is waiting.
+- Handing over the main role in the app. For now it is a server command (decision 38).
+- Filling in the signing address from the address in the employee form.
+- A warning when a new application has the same phone number as an existing person.
+- Co-owners who cannot see pay.
 
 Older ideas are in the backlog in `ROADMAP.md`.
 
@@ -477,3 +493,400 @@ Adds to the held "in" rule in "Documents and signing: decisions (v1.3)".
 - PUNCH_HELD, its message, the reason NOT_SIGNED and the action "out"
   stay the same.
 ```
+
+## 9. v1.5 (approved, not built)
+
+From the owner's request of 2027-01-02 (`v1.5-request.md`). On the same day the owner accepted the recommended option
+for all 12 questions and my readings of the request, and marked every v1.5 feature as must. No code starts before the
+contract wording is approved and merged (section 11).
+
+People in the examples: **Liza** is the main owner, **Marco** is a co-owner, **Ana** and **Ben** are staff,
+**Dina** is a new employee.
+
+### Owner decisions for v1.5 (all on 2027-01-02)
+
+| No. | Decision | Where |
+|---|---|---|
+| 31 | Owners see locked tablets and locked logins and can unlock them. Each unlock is recorded. Passwords and PINs do not change. | LOCK-1 |
+| 32 | A co-owner is added from the owner view. The adding owner enters their own password. No access until the co-owner accepts. It can be cancelled before that. Decision 40 says who may add. | OWN-2 |
+| 33 | Only the main owner, the first owner account, can remove or restore a co-owner, with their password and by typing the co-owner's email. Nobody can remove the main owner. | OWN-1, OWN-3 |
+| 34 | New employees join by a link the owner sends. It works once, for 3 days, and can be cancelled. Nothing is active until an owner approves. | HIRE-1 to HIRE-3 |
+| 35 | Correct the untrue line on the tablet (v1.4 question 1). | FIX-1 |
+| 36 | Hold the going-home punch even after an approved correction (v1.4 question 2, option B). | FIX-2 |
+| 37 | The main owner is the oldest owner account. In the live app that is the owner's own account, the first one made by the setup command. The update shows its name and email and waits for a yes. | OWN-1 |
+| 38 | If the main owner is locked out for good, only server commands help: one resets the password and unlocks the login, another names a different owner as main. | OWN-1 |
+| 39 | A co-owner link also needs a 6-digit code, told by phone. Five wrong tries cancel the invitation. | OWN-2 |
+| 40 | Only the main owner adds co-owners and cancels their invitations. | OWN-2 |
+| 41 | An email that already has a staff account is refused for a co-owner. They use another email and keep the staff account. | OWN-2 |
+| 42 | No limit on how often owners can unlock during an attack, but a clear warning. | LOCK-1 |
+| 43 | Today's "Add staff" button stays, for someone who cannot use a link. | HIRE-3 |
+| 44 | Owners see and change personal details, also for current staff. Each person sees their own and asks an owner to correct them. | DATA-1 |
+| 45 | When an application is rejected, the person's details, password and PIN are erased after a warning. | HIRE-3 |
+| 46 | When someone leaves, nothing is erased by itself in v1.5. The owner asks a lawyer or accountant, then decides for a later release. | DATA-1 |
+| 47 | The form shows the recommended privacy text. | HIRE-2 |
+| 48 | A restored co-owner logs in with their old password. | OWN-3 |
+| 49 | My readings of the request are right: any owner can unlock, invite employees, cancel employee links, and approve or reject; co-owner invitations are links too, for 3 days; an emergency contact is a name and a phone number; all fields are required; approval has no time limit; the rate counts from the start date; employee links can have a label. | All |
+| 50 | Every v1.5 feature is a must. | All |
+| 51 | The offline test on the real tablet after v1.4 is still not done. It must be done before the v1.5 live update. | SAFE-2, section 12 |
+
+### LOCK-1 See and unlock locked tablets and logins
+For: owners. Priority: must.
+
+**Why:** today a locked tablet or login can only be waited out, and no owner can see that it happened.
+
+1. Someone enters 5 wrong PINs on the "Counter" tablet from 9:00 to 9:02 AM. At 9:03 the owner view shows
+   "Counter" as locked until 9:05 AM.
+2. The screen says this stops **everyone** on that tablet, for clocking in and out, not only one person.
+3. Liza, or any other owner, taps Unlock at 9:03: Ana can clock in on that tablet at once with her own PIN, without reloading it.
+4. Ana enters 5 wrong passwords on her phone from 9:00 to 9:04 AM. The list shows Ana, her email, and "locked
+   for one place until 9:15 AM". After Unlock she can log in with her right password at once.
+5. After 20 wrong passwords in an hour, from any mix of places, the list says "locked everywhere" and until
+   when. Unlock clears both kinds of lock for that login.
+6. Unlock changes no password or PIN. Ana's old password still works, and a wrong one is still refused.
+7. Unlock lifts the lock, not the limit: 5 more wrong PINs lock the tablet again.
+8. Each unlock is recorded: who unlocked, which tablet or login, and the Manila date and time. Owners can see
+   the list. Nobody can change or remove a record in the app.
+9. Liza and Marco tap Unlock on the same lock at the same moment: both see that it is unlocked, and no error.
+   The lock ended by itself before the tap: the screen says so, and no unlock is recorded.
+10. Wrong passwords for an email that has no account are not listed. An address typed by a stranger never
+    shows up on the owner's screen. Revoked tablets and inactive accounts are not listed either.
+11. Ana, as staff, cannot see the list or unlock anything, even by sending the request without the screen.
+12. The list cannot load: the owner sees an error and "Try again", not "nothing is locked".
+13. Under attack: a stranger keeps guessing Ana's password and has locked her login everywhere.
+    - The list shows the number of wrong tries and warns that it may be an attack, and that it can lock again
+      within seconds.
+    - Liza unlocks: the stranger gets at most 20 more wrong tries before it locks again.
+    - Owners can unlock again as often as they need. Each one is recorded. Ana may have to wait until the attack stops.
+    - People already logged in stay logged in.
+14. Liza's own login is locked. Marco can unlock it. If Liza is still logged in on another phone, she can
+    unlock it there. If neither is possible, see OWN-1 item 8.
+15. The list and the records never show a password, a PIN or a wrong guess.
+
+Out of scope: changing the limits, blocking internet addresses, unlocking by email, alerts about locks.
+
+### OWN-1 The app knows who the main owner is
+For: the main owner. Priority: must.
+
+**Why:** today all owners are equal. The app has no main owner, and any owner can switch off another.
+
+1. After the update there is exactly one main owner: the oldest owner account. In the live app that is the first one,
+   made by the setup command. The owner view marks that person "Main owner"
+   and the others "Co-owner".
+2. The update first shows the name and email of the account that will be the main owner, and waits for a yes. If that
+   account is wrong or inactive, the owner names another owner account at that moment.
+3. Changing Liza's name or email, or restarting the app, does not change who is the main owner.
+4. Nobody can remove, switch off or demote the main owner in the app, including Liza herself.
+5. Marco cannot switch off, switch on, rename or change the email of Liza or any other owner. This also holds if
+   he sends the request without the screen. **Today the server allows this.**
+6. Owners can still edit and deactivate staff as today.
+7. The setup command for the first owner does nothing once an owner exists. Today, running it with another email
+   adds an owner with no invitation.
+8. Liza forgets her password and her login is locked: the reset command on the server sets a new password and also unlocks
+   the login, so she can log in at once. Today the lock stays for up to an hour.
+9. Liza leaves the cafe: a second server command names Marco as main owner. From then on he is the only main owner and
+   Liza is a co-owner, whom he can remove.
+10. The server guide explains both commands, and says that whoever controls the server can use them.
+
+Out of scope: passing the main role to someone else in the app.
+
+### OWN-2 Add a co-owner
+For: the main owner, and the new co-owner. Priority: must.
+
+**Why:** today a co-owner is added by typing commands on the server.
+
+1. Liza enters Marco's name, his email twice, and **her own** password. She sees a link and a 6-digit code, once. She
+   sends the link herself, and tells Marco the code by phone, not in the same chat. The app sends nothing.
+2. Her password is wrong: no invitation is made and she is told so. After 5 wrong tries in 15 minutes even the
+   right password is refused for a while. This is the same for OWN-3.
+3. The two emails differ: no invitation is made.
+4. Until Marco accepts, he has no access: he cannot log in, and he is shown as "Invited", not as an owner.
+5. Marco opens the link, types the email it was made for and the 6-digit code Liza told him by phone,
+   and chooses his own password. He is now a co-owner and can log in. Liza never sees his password.
+6. The link works once. Marco, or anyone he forwarded it to, opens it again later: "This link has already been
+   used." No second account is made and his password does not change.
+7. Only **accepting** uses up the link. Opening it, or a chat app showing a preview of it, does not.
+8. Two people accept at the same moment: exactly one succeeds.
+9. The link was forwarded and a stranger opens it: the page does not show Marco's email or the cafe's data. After
+   5 wrong emails or codes the invitation is cancelled, and Liza sees that.
+10. Liza typed `marko@` instead of `marco@`, twice. Marco types his real email and is refused. Liza sees the typed
+    email on the "Invited" line, cancels, and makes a new invitation. Nobody got access.
+11. Liza cancels before he accepts: the link says it is no longer valid, and he gets no access. If he accepts at the
+    same moment, one of the two wins. If he won, she is told that he is already a co-owner.
+12. Made on January 4 at 2:00 PM, it works until January 7 at 1:59 PM. At 2:00 PM it says it has expired.
+13. The email already belongs to someone:
+    - An active or inactive staff member, or an owner: refused, "Another account already uses this email."
+      If Marco also clocks in as staff, he uses another email as co-owner and keeps his staff account for punches and pay.
+    - A removed co-owner: refused, and the screen says to restore them instead.
+    - Someone with an open invitation or a waiting application: refused until that one is decided or cancelled.
+    - Capital letters and spaces around it make no difference.
+14. The email was free when Liza invited him, but is taken by the time he accepts: he gets no access and no
+    existing account changes.
+15. The link or code was lost: it cannot be shown again. Liza cancels the invitation and makes a new one.
+16. The app records who invited, cancelled and accepted, and when. Owners can see it.
+17. Marco, as co-owner, cannot add a co-owner or cancel an invitation, even by sending the request without the screen.
+
+Out of scope: co-owners with fewer rights, emails from the app, turning a staff account into an owner account.
+
+### OWN-3 Remove and restore a co-owner
+For: the main owner. Priority: must.
+
+**Why:** if a partner leaves, their access must stop at once without losing records.
+
+1. Liza taps Remove for Marco, enters her own password and types his email. Only then is he removed.
+2. The password is wrong or the typed email does not match: nothing changes, and she is told which one.
+3. Marco is logged in on his phone: his very next tap is refused and he is sent to the login page. He cannot log
+   in again.
+4. Everything Marco did is kept and still shows his name, such as punches and leave he approved.
+5. Employee links Marco made stay open, because an owner must still approve those people. If the removed person was the
+   main owner before (OWN-1 item 9), their open co-owner invitations are cancelled at the same moment.
+6. Before she confirms, the screen says what removal does **not** stop: staff passwords and PINs he knows, tablets
+   he paired (Devices page), and Telegram alerts he receives (changed on the server).
+7. Marco, as co-owner, sees no Remove or Restore button. If he sends the request anyway, it is refused.
+8. Liza cannot remove herself.
+9. Liza restores Marco the same way, with her password and his email. He can log in again with his old password.
+   Sessions from before the removal stay ended. The screen says: if someone else may know his password, reset it first
+   with the server command.
+10. Liza taps Remove twice, or her connection drops and she tries again: he is removed once, and she sees the
+    true state.
+11. Removing and restoring are recorded: who, whom and when.
+
+Out of scope: erasing an owner account, removing for a set time.
+
+### HIRE-1 Make and cancel an employee link
+For: owners. Priority: must.
+
+**Why:** the owner now types every new person's details and invents their first password.
+
+1. Liza, or any other owner, makes a link and sends it herself, for example by Messenger. The app sends nothing. She can
+   give it a short label, such as "Dina, barista", to tell open links apart.
+2. Made on January 4 at 2:00 PM, it works until January 7 at 1:59 PM. At 2:00 PM it says it has expired and to ask the
+   owner for a new one.
+3. It works for one person. Only **sending the form** uses it up, not opening it or a chat app's preview.
+4. The list shows each link's label, who made it, when it ends, and its state: open, waiting for approval, approved,
+   rejected, cancelled or expired.
+5. Liza cancels an open link: it stops at once. If Dina is filling in the form, her send is refused, she is told
+   why, and nothing she typed is stored.
+6. Dina sends the form just before Liza taps cancel: Liza is told it was already filled in, and can reject it.
+7. The link is shown once. If it is lost, she cancels it and makes a new one.
+8. A changed or invented link says only that it is not valid. Many such tries are slowed down, without stopping
+   Dina's real link from working.
+9. Ana, as staff, cannot make, see or cancel links.
+10. The secret part of a link never appears in the server's logs or on the owner's list.
+
+Out of scope: one link for many people, sending by text or email, reminders, changing the 3 days.
+
+### HIRE-2 The new employee fills in the form
+For: new employees. Priority: must.
+
+1. Dina opens the link on her phone, without logging in. She enters her name, email, password, PIN, phone, address, and
+   an emergency contact's name and phone. All of them are required.
+2. Anything missing or wrong is named next to the field, and what she typed stays, except the password and PIN. Examples:
+   a 7-character password, a 3-digit PIN, no emergency phone.
+3. She types the password and PIN twice. If they differ, nothing is sent.
+4. Before sending, she sees this text: "[Café legal name] uses these details to set up your account, to pay and contact
+   you, and to call someone in an emergency. The owners can see them. Ask an owner to see or correct them. Please tell your
+   emergency contact that you gave us their number." The owner supplies the name; Dina never sees the brackets.
+5. After sending: "Sent. The owner will check your details. You cannot clock in yet."
+6. Until an owner approves, **nothing is active**: she is not on the tablet, in schedules, timesheets, pay or the
+   signing list. If she logs in with her right password, she is told to wait for the owner. A wrong password gets
+   the same message as for anyone.
+7. The link is opened again after sending, by Dina or someone she forwarded it to: it says the form was already sent.
+   It never shows what she entered.
+8. The signal drops when she taps send and she tries again: there is one application, never two.
+9. The link was forwarded to the wrong person, who fills it in: that person still has no access. Liza sees their
+   details, does not recognise them, and rejects.
+10. Her email already has an account: "This email cannot be used here. Use another one or ask the owner." It does not
+    say whose it is. The link still works. After 10 refused emails on one link, the link is cancelled.
+11. Text such as `<b>Dina</b>` shows exactly as typed on every screen.
+12. Ana is logged in on the same phone: filling in the form does not log her out or change her account.
+
+Out of scope: photos, IDs, tax or government numbers, bank details, checking that the email or phone is real.
+
+### HIRE-3 The owner approves, then the employee can start
+For: owners and new employees. Priority: must.
+
+1. Liza, or any other owner, opens Dina's application and sees her name, email, phone, address and emergency contact. She never sees the
+   password or PIN, only that they were set.
+2. The screen reminds her to check that this is really the person she sent the link to.
+3. She adds position "Barista", start date January 16, 2027, type "probationary" and daily rate ₱600. If one is missing,
+   she cannot approve, and the screen says which.
+4. She approves: Dina can log in with the password she chose, is on the tablet's name list, and appears in Staff with
+   the four details filled in. The rate shows as ₱600.00 from January 16, 2027.
+5. Approval does all of it or none. If it fails halfway, Dina is still waiting and no rate or account is left behind.
+6. Both documents are published: Dina must sign both on her phone before she can clock in, as in SIGN-4. Her agreement
+   shows "Barista", "probationary", January 16, 2027 and 600.00.
+7. The documents are not both published: she can clock in right after approval, as today.
+8. Carlo filled in a form and Liza does not hire him. She taps Reject, is warned that his details will be erased, and
+   confirms: he gets no access, the link stays used, and his details, password and PIN are erased. The app keeps only the
+   link's label, the dates and who rejected. If it was a mistake, he needs a new link.
+9. Liza and Marco decide at the same moment: the first counts. The other is told it was already decided.
+10. The email was taken by another account while she waited: approval is refused with the reason, and she is still waiting.
+11. Who approved or rejected, and when, is recorded.
+12. The owner view shows how many applications are waiting.
+13. Staff who were added before v1.5 keep working with no approval.
+14. Ben cannot use a link, so Liza adds him with today's "Add staff" button: he is active at once, without the form or a
+    second approval. His phone, address and emergency contact show "not set" until an owner fills them in.
+15. The 3 days are only for filling in the form. Dina sends it on January 6 and Liza opens it on January 20: she can still
+    approve it.
+
+Out of scope: approving several at once, changing the signing rules.
+
+### DATA-1 New personal details stay private
+For: staff and owners. Priority: must.
+
+**Why:** home addresses and a relative's phone number are new in the app, and the relative never agreed to anything.
+
+1. Only owners can see a staff member's phone, address and emergency contact. Ana can see her own, never Ben's.
+   Owners change them on the Staff page, also for staff from before v1.5. Dina's mother gets a new number: Dina asks Liza,
+   who corrects it. Dina cannot change it herself.
+2. They are never sent to the cafe tablet, and are not in the staff list, timesheets, payroll, printouts, the CSV or
+   Telegram alerts.
+3. They, and the password and PIN, never appear in the server's logs, also when saving fails.
+4. Staff who were here before v1.5 have these details empty. The app shows "not set", and nothing is blocked.
+5. The address in the form is separate from the address typed when signing. A signed copy never changes.
+6. An owner who is removed can no longer see any of it, from that moment.
+7. The daily backup now holds these details too. The server guide says so, and that details erased after a rejection stay
+   in older backups until those are replaced.
+8. Ana resigns and is deactivated: nothing is erased by itself. Owners can still see her details.
+
+Out of scope: staff changing their own details, erasing the details of someone who left, locking single fields with their
+own password, an export of personal data.
+
+### FIX-1 The tablet tells the truth about the earlier punch
+For: staff. Priority: must. Corrects v1.4 question 1.
+
+1. Liza rejected Eva's 8:00 AM clock-in. Her unanswered 1:00 PM punch is still waiting. At 5:00 PM the tablet says:
+   "Saved for an owner to review. You are not clocked in." Below it: "An earlier punch of yours is also waiting for
+   the owner. Next time you start work, clock in as usual."
+2. The words "Your earlier clock in is also waiting" no longer appear anywhere.
+3. Ben's 8:00 AM clock-in is itself waiting: he sees the same new line, which is also true for him.
+4. A tablet shows the old line until it is reloaded. Nothing else differs.
+
+Out of scope: naming which punch is waiting.
+
+### FIX-2 A correction does not end the rule early
+For: owners and staff. Priority: must. Corrects v1.4 question 2. Adds to PUNCH-1 and SIGN-4.
+
+Ben earns ₱650 and his shift is 8:00 AM to 5:00 PM. His 8:00 AM clock-in and unanswered 1:00 PM punch are waiting. He has
+signed since. The owner approves a correction for 2:00 to 3:00 PM and leaves the other two waiting.
+
+1. At 5:00 PM he enters his correct PIN: the punch is saved for review as a clock-out, with the usual message. He is not
+   clocked in. Today he is clocked in by mistake.
+2. The same happens if only the 8:00 AM clock-in is waiting, and if the 5:00 PM punch was made offline.
+3. The rule still ends at midnight, or 60 minutes after an overnight shift ends. A punch on Tuesday at 8:00 AM is a new
+   clock-in.
+4. Only corrections are ignored. A real punch in between ends the rule, as in v1.4.
+5. This fix does not make the 9 hours by itself. The 2:00 to 3:00 PM record is in the way, so approving 8:00 AM with the
+   5:00 PM clock-out is still refused as overlapping, and nothing changes. To fix the day, Ben asks for a correction for
+   8:00 AM to 5:00 PM, and the owner approves it, replacing the 2:00 to 3:00 PM record, and rejects the three punches. The
+   day shows 9 hours and ₱650.
+6. Known cost, as in PUNCH-1 item 11: if Ben was really starting work at 5:00 PM, he is told he is not clocked in. He
+   enters his PIN again at 5:01 PM and is clocked in.
+7. Closing a real forgotten clock-out works exactly as today.
+
+Out of scope: changing how corrections are approved.
+
+### SAFE-2 The update is safe for the live app
+For: owners. Priority: must.
+
+**Before the v1.5 live update:** the offline test on the real tablet after v1.4 must be done and passed. It is still not
+done (section 12).
+
+1. On a test copy of v1.4.0 with existing data, every account, shift, punch, request, rate, pay setting and signed document
+   is the same after the update. Everyone's password and PIN still work.
+2. The test copy has two owners: after the update exactly one is the main owner, the one whose account was made first.
+3. A tablet still showing v1.4.0 can send its saved punches, and none are lost.
+4. After going back to v1.4.0, the app runs on the same database. Waiting applicants and invited co-owners still cannot log
+   in, and are not in v1.4.0's staff list, where "Make active again" would let them in.
+5. After going back, a removed co-owner still has no access. The rollback notes say that v1.4.0 does not protect the main
+   owner, and that invitations do not work until updating again.
+6. The rollback steps are in `CHANGELOG.md`.
+7. No links, passwords, PINs or personal details are in the logs of the whole test run.
+
+Out of scope: updating the live server, which the owner does.
+
+## 10. Open questions for v1.5
+
+None. The owner answered all 12 on 2027-01-02. The answers are decisions 37 to 48 in section 9. A new product question goes
+here.
+
+## 11. Contract mismatches and needed changes for v1.5
+
+Found by reading `API_CONTRACT.md`, the code of v1.4.0 and the guides. Nothing was changed or run. Only the chief edits the
+contract, after the owner approves the exact wording.
+
+### Where today's rules or code do not fit the request
+
+| No. | Today | Why it matters |
+|---|---|---|
+| M1 | `PUT /staff/:id` also works on owner accounts. Any owner can deactivate, reactivate, rename or change the email of any other owner, including the first. Only deactivating yourself is refused. The screen hides it, the server does not (`api/src/routes/staff.ts`). | Goes against decision 33. A co-owner can lock out the main owner today. **Fix first.** |
+| M2 | There is only the role "owner". Nothing stores or returns who is the main owner or who added whom. | OWN-1 |
+| M3 | The PIN lock is per tablet, not per person. The contract says so; the request says "locked tablets (staff PIN)". | They agree. The screen must say that everyone is stopped. |
+| M4 | Login locks are kept only in memory and under a scrambled email, and a restart lifts them. PIN failures are in the database. There is no way to list or lift either, and no unlock record. | LOCK-1 |
+| M5 | The reset command for an owner's password does not lift a login lock. | OWN-1 item 8 |
+| M6 | `PUT /me/password` has no limit on wrong current passwords. | The new "enter your own password" steps need a limit. Without one, someone holding an unlocked phone can guess for as long as they like. |
+| M7 | Deactivating does not end old sessions for good. If the account is reactivated before they expire (12 hours by default), they work again. | OWN-3 item 9 |
+| M8 | `POST /staff` makes an active account at once. Job details and the rate are saved by two other routes, one after the other. | HIRE-3 needs all or nothing. The button itself stays (decision 43). |
+| M9 | The user record has no phone, address or emergency contact. The same user shape is returned by `GET /staff` and `GET /me`. | The new details must not be added to that shared shape. |
+| M10 | The signing route hides database errors, because they can quote what was being saved. Other routes log the error's message. | The form and approval need the same protection. |
+| M11 | The setup command adds another owner each time it runs with a new email, and the server guide tells you to add a co-owner that way. | Goes around the invitation. OWN-1 item 7. |
+| M12 | The time limit after a waiting clock-in ends at the next record, also one made by a correction. The contract does not mention this. The front-end mock already holds the punch. | FIX-2 |
+| M13 | In use but missing from the contract: `GET /health`, and the errors `EMAIL_TAKEN` (409), `INVALID_CREDENTIALS` (401), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `INVALID_JSON` (400) and `INTERNAL` (500). | Should be added. v1.5 relies on `EMAIL_TAKEN`. |
+
+### What the contract must add or change
+
+| No. | Change | For |
+|---|---|---|
+| C1 | `PUT /staff/:id`: refuse any change to another owner's account, with an error. | OWN-1 |
+| C2 | The owner list says who is the main owner, a co-owner, invited or removed. | OWN-1, OWN-2 |
+| C3 | List locks, unlock, and list unlock records. Say what an unlock clears and whether a restart lifts a lock. | LOCK-1 |
+| C4 | Co-owner invitations: make, list, cancel, accept. Only the main owner makes and cancels them. Accepting needs no login, but needs the email and the 6-digit code. Five wrong tries cancel it. | OWN-2 |
+| C5 | Remove and restore a co-owner. Sessions end at once and never return. Any open co-owner invitations they made are cancelled. | OWN-3 |
+| C6 | One rule for wrong own-password checks, used in C4, C5 and `PUT /me/password`. | OWN-2, OWN-3 |
+| C7 | Employee links: make (with a label), list, cancel, and send the form without login. Opening a link never uses it up. Limits for guessed links. | HIRE-1, HIRE-2 |
+| C8 | Applications: list, approve with all four job details in one step, reject and erase. What a waiting person sees when logging in. | HIRE-3 |
+| C9 | Personal details: field rules, who can read and change them, and every response that must not include them. | DATA-1 |
+| C10 | New errors for links: not valid, expired, already used, cancelled; and for an application already decided. | All |
+| C11 | Secrets never returned twice or logged: add link secrets and the 6-digit code to the "never return or log" line. The link and code are shown once, when made. | OWN-2, HIRE-1 |
+| C12 | The wording below. | FIX-2 |
+| C13 | The missing route and errors of M13. | Existing behaviour |
+| C14 | Server commands: the setup command does nothing once an owner exists, the reset command also unlocks the login, and a new command names another owner as main. How the update picks the main owner and waits for a yes. | OWN-1 |
+
+FIX-1 needs no contract change: that line is only on the tablet's screen, and the server's message stays the same.
+
+The questions are answered, so the exact wording for C1 to C11, C13 and C14 can now be written for the owner to approve. The
+C12 wording is ready below. The owner has not approved it yet:
+
+```markdown
+
+## Approved corrections after a held "in" (v1.5)
+Adds to the held "in" rules of v1.3 and v1.4.
+- A time entry made by an approved correction does not count as the
+  person's punch and does not shorten the time limit of a held "in".
+- That limit is the first Asia/Manila midnight after the held "in", or
+  60 minutes after the scheduled end of an overnight shift.
+- A real punch in between still ends the rule, as before.
+- Automatic closing of open time entries does not change.
+```
+
+### Other files that must follow
+
+- `docs/PRODUCTION_UBUNTU24.md`: the "Co-owner" step, the forgotten password step, who is the main owner, backups.
+- `docs/PROCESS_FLOWS.md` and `docs/SPECIFICATION.md`: adding staff, owner access, security and privacy.
+- `ROADMAP.md`: the two fixes under "Later release" move to v1.5.
+
+## 12. What is still needed from the owner for v1.5
+
+**Before work starts**
+1. Approve the C12 wording in section 11.
+2. Approve the exact wording for the other contract changes, once it is written.
+
+**Before the v1.5 live update**
+3. Do the offline test on the real tablet. **Not done yet** as of 2027-01-02. It is test A in `v1.4-acceptance.md`, on a
+   practice copy, never the live app. It also closes SAFE-1 item 2, the last open v1.4 criterion. If it fails, v1.5 does not
+   go live until that is fixed.
+4. Give the cafe's legal name for the text on the employee form (HIRE-2 item 4). A lawyer may want to read that text.
+5. Say yes to the main owner's name and email when the update shows them.
+
+**Later, not blocking v1.5**
+6. Ask a lawyer or accountant how long to keep the details of someone who left (decision 46).

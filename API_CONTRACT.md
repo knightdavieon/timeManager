@@ -441,3 +441,103 @@ Adds to the held "in" rule in "Documents and signing: decisions (v1.3)".
 - A punch with reason WRONG_PIN does not count as the person's punch.
 - PUNCH_HELD, its message, the reason NOT_SIGNED and the action "out"
   stay the same.
+
+## v1.5: locks, owners, employee links, personal details
+Adds to the sections above and wins where they differ.
+
+### Main owner and owners
+- Exactly one account is the main owner. The update picks the owner account made first. Nothing
+  in the app changes who it is.
+- GET /owners (owner) -> [ { id, name, email, status: "main"|"co_owner"|"removed"|"invited",
+  invitationId, expiresAt } ]. invitationId and expiresAt are null except for "invited".
+- No owner can change another owner's account through any /staff route:
+  CANNOT_CHANGE_OWNER (403). Owners still change their own name and email.
+- The user shape does not change.
+
+### Own password check
+- Used by invite, remove, restore and PUT /me/password: INVALID_CURRENT_PASSWORD (400). After 5
+  wrong ones in 15 minutes for one account: TOO_MANY_ATTEMPTS (429), also for the right one.
+
+### Links
+- The secret is in the part of the address after "#", which is not sent to the server or logged:
+  /join-owner#<token> and /join#<token>. Tokens are random, at least 128 bits, stored hashed.
+- A link works once and for 72 hours. Opening it never uses it up.
+- Errors: LINK_INVALID (404), LINK_EXPIRED (410), LINK_USED (410), LINK_CANCELLED (410).
+- 20 invalid tokens from one address in 15 minutes: TOO_MANY_ATTEMPTS (429) for invalid ones
+  only; a valid link still works.
+- POST /links/check (no auth) { token } -> 204 or one of the errors above. It returns no data.
+
+### Co-owners (main owner only, except accept; others get NOT_MAIN_OWNER (403))
+- POST /owner-invitations { name, email, password } -> 201 { id, token, code, expiresAt }.
+  code is 6 digits. token and code are returned only here. EMAIL_TAKEN (409) if the email has an
+  account, an open invitation or a waiting application. A removed co-owner's email:
+  OWNER_REMOVED (409).
+- DELETE /owner-invitations/:id -> 204. Already accepted: ALREADY_DECIDED (409).
+- POST /owner-invitations/accept (no auth) { token, email, code, password } -> 204.
+  Wrong email or code: INVITATION_MISMATCH (400); the fifth cancels the invitation.
+  EMAIL_TAKEN if the email was taken meanwhile. No account exists before this succeeds.
+- POST /owners/:id/remove { password, email } and /owners/:id/restore { password, email } -> 204.
+  email must be the co-owner's: EMAIL_MISMATCH (400). The main owner: CANNOT_CHANGE_OWNER.
+  Already in that state: 204. Removing ends all their sessions for good and cancels their open
+  co-owner invitations. Records are kept. A restored co-owner uses the old password.
+- Who invited, cancelled, accepted, removed and restored, and when, is recorded.
+  GET /owners/history (owner) -> [ { at, action, by, name, email } ].
+
+### Locks
+- GET /locks (owner) -> { tablets: [ { deviceId, name, lockedUntil } ],
+  logins: [ { userId, name, email, scope: "one_place"|"everywhere", lockedUntil, wrongTries } ] }
+  Only real, active accounts and tablets that are not revoked.
+- POST /locks/unlock (owner) { deviceId } or { userId } -> 200 { unlocked: boolean }.
+  false when it was no longer locked; nothing is recorded then. Passwords, PINs and limits do
+  not change.
+- GET /unlocks (owner) -> [ { at, by, kind: "tablet"|"login", name } ]. Records never change.
+- Login locks are still lifted by a server restart. Unlock does not lift the own password check.
+
+### Employee links and applications
+- POST /employee-links (owner) { label? } -> 201 { id, token, expiresAt }
+- GET /employee-links (owner) -> [ { id, label, createdBy, createdAt, expiresAt,
+  status: "open"|"waiting"|"approved"|"rejected"|"cancelled"|"expired" } ]
+- DELETE /employee-links/:id (owner) -> 204. Already filled in: ALREADY_DECIDED (409).
+- POST /join (no auth) { token, requestId, name, email, password, pin, phone, address,
+  emergencyName, emergencyPhone } -> 201. The same requestId again also gives 201 and saves
+  nothing. EMAIL_TAKEN keeps the link open; the tenth on one link cancels it.
+- Field rules: name and emergencyName 1-100 characters; address 1-300; phones 7-20 digits,
+  spaces, + or -; password and PIN as elsewhere.
+- GET /applications (owner) -> waiting ones: [ { id, label, name, email, phone, address,
+  emergencyName, emergencyPhone, sentAt } ]. Never the password or PIN.
+- POST /applications/:id/approve (owner) { position, startDate, employmentType, dailyRate }
+  -> the new user. All or nothing. The rate starts on startDate. EMAIL_TAKEN (409) leaves it
+  waiting. Already decided: ALREADY_DECIDED (409).
+- POST /applications/:id/reject (owner) -> 204. Erases the person's details, password and PIN.
+  Label, dates and who rejected are kept.
+- Before approval there is no user account. Login with the application's email and right
+  password: APPROVAL_PENDING (401). A wrong password: INVALID_CREDENTIALS.
+
+### Personal details
+- { phone, address, emergencyName, emergencyPhone }, each null if not set.
+- GET and PUT /staff/:id/personal (owner). GET /me/personal (own only).
+- These fields appear in no other response, export, alert or log.
+- POST /staff stays as it is.
+
+### Never return or log
+- Adds link tokens, the 6-digit code and personal details to the rule at the top. Token and code
+  are returned once, when made.
+
+### Server commands (run by the owner only)
+- The first-owner setup command does nothing once any owner exists.
+- A read-only command shows which account will be main owner, before the update.
+- Another command names a different owner as main owner.
+- The password reset command says to restart the server, which lifts a login lock.
+
+### Already in use, now written down
+- GET /health. Errors EMAIL_TAKEN (409), INVALID_CREDENTIALS (401), UNAUTHORIZED (401),
+  FORBIDDEN (403), INVALID_JSON (400), INTERNAL (500).
+
+## Approved corrections after a held "in" (v1.5)
+Adds to the held "in" rules of v1.3 and v1.4.
+- A time entry made by an approved correction does not count as the
+  person's punch and does not shorten the time limit of a held "in".
+- That limit is the first Asia/Manila midnight after the held "in", or
+  60 minutes after the scheduled end of an overnight shift.
+- A real punch in between still ends the rule, as before.
+- Automatic closing of open time entries does not change.
