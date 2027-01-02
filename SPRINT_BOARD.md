@@ -1,10 +1,13 @@
 # Sprint board
-Current batch: 12 (v1.0.1, security)
+Current batch: v1.5 (locks, owners, employee links, personal details)
 
 ## To do
-- [ ] B24 (backend) Documents, signing, clock-in rule
-- [ ] F29 (frontend) Staff signing on their phone
-- [ ] F30 (frontend) Owner documents, signed copies
+- [ ] B26 (backend) v1.5 server
+- [ ] F32 (frontend) v1.5 screens
+- [ ] Owner: offline test on the real tablet before the v1.5 live update
+- [x] B24 (backend) Documents, signing, clock-in rule
+- [x] F29 (frontend) Staff signing on their phone
+- [x] F30 (frontend) Owner documents, signed copies
 
 ## In progress
 ## Review
