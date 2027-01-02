@@ -41,7 +41,8 @@ up. All times are Manila time.
 | Alerts | Missed clock-out by Telegram, off until it is set up. |
 | Screens | Cafe design, grouped menu, owner dashboard, logo, printed timesheets with or without money. |
 
-Not done yet: the offline test on the real tablet, on a practice copy. It must pass before the v1.5 live update (SAFE-2 item 3).
+Not tested: sending saved offline punches from the real tablet after an update. The owner accepts this for the v1.5 live update
+(decision 55, SAFE-2 item 3).
 
 ## 2. v1.3: contract and NDA signing (built and merged, not live)
 
@@ -295,7 +296,7 @@ the next release; the PM should mark it cancelled there.
 
 ## 3. Owner decisions
 
-Decisions 31 to 54, for v1.5, are in section 9. Those below are all on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
+Decisions 31 to 55, for v1.5, are in section 9. Those below are all on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
 option A for the lunch break case (18). After the first QA round, the owner approved 19 and 20, which
 add to 3, 16 and 18. Decision 21 came with the v1.3 acceptance and is for v1.4. For 22 to 27, the owner
 chose the recommended option A for all six v1.4 questions. Decision 28 then cancelled the backup button,
@@ -527,10 +528,11 @@ People in the examples: **Liza** is the main owner, **Marco** is a co-owner, **A
 | 48 | A restored co-owner logs in with their old password. | OWN-3 |
 | 49 | My readings of the request are right: any owner can unlock, invite employees, cancel employee links, and approve or reject; co-owner invitations are links too, for 3 days; an emergency contact is a name and a phone number; all fields are required; approval has no time limit; the rate counts from the start date; employee links can have a label. | All |
 | 50 | Every v1.5 feature is a must. | All |
-| 51 | The offline test on the real tablet after v1.4 is still not done. It must be done before the v1.5 live update. Decision 53 says how. | SAFE-2, section 12 |
+| 51 | **Replaced by 55.** The offline test on the real tablet after v1.4 is still not done. It must be done before the v1.5 live update. Decision 53 says how. | SAFE-2, section 12 |
 | 52 | The shown name and email, plus the STOP step in the server guide, count as the yes. The app itself does not ask. | OWN-1 item 2 |
-| 53 | One offline test on the real tablet, on a practice copy updated from v1.4.0 to v1.5, never the live app. It also closes the old v1.4 tablet test (SAFE-1 item 2). | SAFE-2 item 3, section 12 |
+| 53 | **Replaced by 55.** One offline test on the real tablet, on a practice copy updated from v1.4.0 to v1.5, never the live app. It also closes the old v1.4 tablet test (SAFE-1 item 2). | SAFE-2 item 3, section 12 |
 | 54 | The rollback steps are in the server guide. `CHANGELOG.md` points there. | SAFE-2 item 6 |
+| 55 | Later than 53: no practice copy and no tablet test before the v1.5 live update. The owner accepts that it is untested on the real tablet. Instead, every punch must be sent (Unsynced punches: 0), the cafe closed, and a backup made first. SAFE-1 item 2 stays not tested. | SAFE-2 item 3, section 12 |
 
 ### LOCK-1 See and unlock locked tablets and logins
 For: owners. Priority: must.
@@ -794,16 +796,20 @@ Out of scope: changing how corrections are approved.
 ### SAFE-2 The update is safe for the live app
 For: owners. Priority: must.
 
-**Before the v1.5 live update:** the offline test on the real tablet (item 3) must be done and passed. It is still not
-done (section 12).
+**Before the v1.5 live update:** the three safety steps in item 3 must be done. There is no test on the real tablet
+(decision 55).
 
 1. On a test copy of v1.4.0 with existing data, every account, shift, punch, request, rate, pay setting and signed document
    is the same after the update. Everyone's password and PIN still work.
 2. The test copy has two owners: after the update exactly one is the main owner, the one whose account was made first.
-3. A tablet still showing v1.4.0 can send its saved punches, and none are lost. This is tried once on the real tablet, with
-   a practice copy, never the live app: Ana clocks in while the tablet is offline, the copy is updated from v1.4.0 to v1.5,
-   and the tablet goes online without a reload. Her clock-in is in her timesheet once, with the time she tapped. This test
-   also closes SAFE-1 item 2.
+3. A tablet still showing v1.4.0 can send its saved punches, and none are lost. **Not tested on the real tablet; the owner
+   accepts this** (decision 55). Instead, before the live update starts:
+   - every punch is sent: the tablet shows "Unsynced punches: 0";
+   - the cafe is closed, so nobody clocks in or out during the update;
+   - a backup is made.
+
+   Example: the cafe is closed, but the tablet shows "Unsynced punches: 1", Ana's clock-out. The update does not start until
+   it shows 0. SAFE-1 item 2 stays not tested.
 4. After going back to v1.4.0, the app runs on the same database. Waiting applicants and invited co-owners still cannot log
    in, and are not in v1.4.0's staff list, where "Make active again" would let them in.
 5. After going back, a removed co-owner still has no access. The rollback notes say that v1.4.0 does not protect the main
@@ -890,9 +896,9 @@ Adds to the held "in" rules of v1.3 and v1.4.
 2. Approve the exact wording for the other contract changes, once it is written.
 
 **Before the v1.5 live update**
-3. Do the offline test on the real tablet. **Not done yet** as of 2027-01-02. It is test A in `v1.5-acceptance.md`:
-   one test on a practice copy, updated from v1.4.0 to v1.5, never the live app. It also closes SAFE-1 item 2, the last open
-   v1.4 criterion. If it fails, v1.5 does not go live until that is fixed.
+3. Close the cafe, check that the tablet shows "Unsynced punches: 0", then make a backup. If it does not show 0, or the
+   backup fails, do not start the update. No practice copy or tablet test is needed (decision 55). SAFE-1 item 2 stays not
+   tested.
 4. Give the cafe's legal name for the text on the employee form (HIRE-2 item 4). A lawyer may want to read that text.
 5. At the STOP step of the update, check the main owner's name and email. Going on is your yes.
 
