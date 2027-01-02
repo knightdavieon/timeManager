@@ -301,7 +301,7 @@ describe('personal details', () => {
     expect(form.getByLabelText('Phone')).toHaveAttribute('placeholder', 'Not set');
     await type('Phone', '123');
     await userEvent.setup().click(form.getByRole('button', { name: 'Save personal details' }));
-    expect(form.getByLabelText('Phone')).toHaveAccessibleDescription(/7 to 20 digits/);
+    expect(form.getByLabelText('Phone')).toHaveAccessibleDescription(/at least 7 digits.*at most 20 characters/);
     expect(calls('PUT', '/staff')).toHaveLength(0);
     await type('Phone', '0917 555 0000');
     await userEvent.setup().click(form.getByRole('button', { name: 'Save personal details' }));
