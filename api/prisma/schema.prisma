@@ -37,6 +37,13 @@ model User {
   employment EmploymentDetails?
   signatures DocumentSignature[]
 
+  // v1.5. Never add phone, address or emergency contact here: this record is what most routes read.
+  mainOwner           MainOwner?
+  ownerInvitations    OwnerInvitation[]
+  employeeLinks       EmployeeLink[]
+  decidedApplications EmployeeApplication[]
+  personal            PersonalDetails?
+
   @@map("users")
 }
 
@@ -354,4 +361,117 @@ model EmploymentDetails {
   employmentType String? // "probationary" | "regular" | "part-time"
 
   @@map("employment_details")
+}
+
+// Which account is the main owner: at most one row, with the fixed id "main". The migration fills it
+// with the oldest owner. No route changes it, only the set-main-owner command.
+model MainOwner {
+  id     String @id
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("main_owner")
+}
+
+// Invitations for co-owners. There is no user until one is accepted, so that no build, also not an
+// earlier one after a rollback, lists invited people or lets them log in. Never delete rows.
+model OwnerInvitation {
+  id          String    @id @default(cuid())
+  name        String
+  email       String
+  tokenHash   String    @unique // SHA-256 of the link token
+  codeHash    String // bcrypt, as 6 digits are easy to try out
+  wrongTries  Int       @default(0)
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  cancelledAt DateTime?
+
+  @@index([email])
+  @@map("owner_invitations")
+}
+
+// Who invited, cancelled, accepted, removed and restored co-owners. Names as they were then. Never
+// change or delete rows.
+model OwnerEvent {
+  id     Int      @id @default(autoincrement())
+  at     DateTime
+  action String // "invited" | "cancelled" | "accepted" | "removed" | "restored"
+  byId   String? // null when the app cancelled an invitation after too many wrong tries
+  by     String?
+  name   String // the co-owner
+  email  String
+
+  @@map("owner_events")
+}
+
+// Locks lifted by an owner. Names as they were then. Never change or delete rows.
+model Unlock {
+  id       Int      @id @default(autoincrement())
+  at       DateTime
+  byId     String
+  by       String
+  kind     String // "tablet" | "login"
+  targetId String // the device or user
+  name     String
+
+  @@map("unlocks")
+}
+
+// Links for new employees. Never delete rows.
+model EmployeeLink {
+  id          String               @id @default(cuid())
+  label       String?
+  tokenHash   String               @unique // SHA-256 of the link token
+  createdById String
+  createdBy   User                 @relation(fields: [createdById], references: [id])
+  createdAt   DateTime
+  expiresAt   DateTime
+  cancelledAt DateTime?
+  takenEmails Int                  @default(0) // how often the form was refused with EMAIL_TAKEN
+  application EmployeeApplication?
+
+  @@map("employee_links")
+}
+
+// Forms sent by new employees. There is no user until one is approved, for the same reason as with
+// invitations. Personal data: never log it. The details, password and PIN are only here while it is
+// waiting: a decision clears them (approval has copied them to the new account). Never delete rows.
+model EmployeeApplication {
+  id             String       @id @default(cuid())
+  linkId         String       @unique
+  link           EmployeeLink @relation(fields: [linkId], references: [id])
+  requestId      String // made by the form, so that sending it again is recognised
+  status         String       @default("waiting") // "waiting" | "approved" | "rejected"
+  sentAt         DateTime
+  name           String?
+  email          String?
+  passwordHash   String?
+  pinHash        String?
+  phone          String?
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+  decidedById    String?
+  decidedBy      User?        @relation(fields: [decidedById], references: [id])
+  decidedAt      DateTime?
+  userId         String? // the account made on approval; not a relation, only for the record
+
+  @@index([status, email])
+  @@map("employee_applications")
+}
+
+// Personal data, kept out of User so that no list, report, export or alert can include it by
+// accident. No row, or null, means not set. Never log it.
+model PersonalDetails {
+  staffId        String  @id
+  staff          User    @relation(fields: [staffId], references: [id])
+  phone          String?
+  address        String?
+  emergencyName  String?
+  emergencyPhone String?
+
+  @@map("personal_details")
 }

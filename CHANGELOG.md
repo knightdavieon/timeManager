@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 (not live yet)
+- Owners see locked tablets and logins and can unlock them
+- A main owner who alone adds, removes and restores co-owners; co-owners join by invitation
+- New employees fill in a form from a one-time link; an owner approves before anything is active
+- Phone, address and emergency contact, seen only by owners and the person
+- A truer message on the tablet; an approved correction no longer ends the held punch rule early
+- Fixes a stall when many shifts are changed while people clock in or out
+
+Update: API and web, with a database update (`npm run db:deploy`). Set `VITE_CAFE_LEGAL_NAME` before
+building the web. Follow "Updating to v1.5" in `docs/PRODUCTION_UBUNTU24.md`.
+
+Roll back to v1.4.0: keep the database; the update only adds to it. Follow "Rolling back from v1.5"
+in the same guide. v1.4.0 does not protect the main owner, and links do not work there.
+
 ## 1.4.0 (live 2026-12-28)
 - After a clock-in that is waiting for review, a punch with no In or Out answer also holds the
   person's next punch, so going home is not recorded as a clock-in

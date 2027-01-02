@@ -429,3 +429,116 @@ export type LogoType = 'image/png' | 'image/jpeg';
 export interface ApiErrorBody {
   error: { code: string; message: string };
 }
+
+/* v1.5: owners, locks, employee links and personal details. */
+
+export interface OwnerRow {
+  id: string;
+  name: string;
+  email: string;
+  status: 'main' | 'co_owner' | 'removed' | 'invited';
+  /** Both are null except for "invited". */
+  invitationId: string | null;
+  expiresAt: string | null;
+}
+
+/** The link's secret and the code. The server returns them only once. */
+export interface OwnerInvitation {
+  id: string;
+  token: string;
+  code: string;
+  expiresAt: string;
+}
+
+export interface OwnerEvent {
+  at: string;
+  /** The contract does not list the words, so an unknown one is shown as it is. */
+  action: string;
+  by: string | null;
+  name: string;
+  email: string;
+}
+
+export interface LoginLock {
+  userId: string;
+  name: string;
+  email: string;
+  scope: 'one_place' | 'everywhere';
+  lockedUntil: string;
+  wrongTries: number;
+}
+
+export interface TabletLock {
+  deviceId: string;
+  name: string;
+  lockedUntil: string;
+}
+
+export interface Locks {
+  tablets: TabletLock[];
+  logins: LoginLock[];
+}
+
+export interface UnlockRecord {
+  at: string;
+  by: string;
+  kind: 'tablet' | 'login';
+  name: string;
+}
+
+export interface NewEmployeeLink {
+  id: string;
+  token: string;
+  expiresAt: string;
+}
+
+export interface EmployeeLink {
+  id: string;
+  label: string | null;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  status: 'open' | 'waiting' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+}
+
+export interface PersonalDetails {
+  phone: string | null;
+  address: string | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+}
+
+export interface JoinInput {
+  token: string;
+  /** The same one again saves nothing new. */
+  requestId: string;
+  name: string;
+  email: string;
+  password: string;
+  pin: string;
+  phone: string;
+  address: string;
+  emergencyName: string;
+  emergencyPhone: string;
+}
+
+export interface Application {
+  id: string;
+  label: string | null;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  emergencyName: string;
+  emergencyPhone: string;
+  sentAt: string;
+}
+
+export interface ApproveInput {
+  position: string;
+  /** Manila date. */
+  startDate: string;
+  employmentType: EmploymentType;
+  /** Centavos. */
+  dailyRate: number;
+}

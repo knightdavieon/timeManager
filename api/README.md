@@ -9,7 +9,7 @@ npm install
 npx prisma generate          # npm may block install scripts, so run this yourself
 cp .env.example .env         # then set JWT_SECRET (openssl rand -hex 32) and the SEED_OWNER_* values
 npm run db:deploy            # create dev.db from the migrations
-npm run seed                 # create the first owner account (skips if it exists)
+npm run seed                 # create the first owner, who is the main owner (does nothing once any owner exists)
 ```
 
 After pulling changes that add a migration (such as the logo or the offline kiosk), run
@@ -139,6 +139,34 @@ Punches held by the new rule are ordinary `NOT_SIGNED` ones: they stay on Punch 
 approved or rejected there. While on v1.3.1, the punch after an unanswered one that follows a held
 clock-in can clock the person in by mistake again.
 
+### Updating to owners, links and personal details (v1.5)
+The migration `20270102000000_owners_and_hiring` only adds tables. Accounts, passwords, PINs and every
+other record stay as they are. The owner account made first becomes the main owner.
+1. Stop the API and copy the database file.
+2. Get the new code, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`.
+3. `npm run show-main-owner` shows who will be the main owner. It only reads. Go on if that is right;
+   if not, go on as well and do step 5.
+4. `npm run db:deploy`.
+5. Only if it must be someone else, or that account is switched off: `npm run set-main-owner`.
+6. Start the API. Tablets stay paired, and punches saved on v1.4.0 can still be sent.
+
+### Rolling back owners, links and personal details (v1.5)
+v1.4.0 runs on the new database. **Keep the database as it is**; do not drop the new tables.
+1. Decide waiting applications first if you can. Stop the API and copy the database file.
+2. `git checkout v1.4.0`, then in `api/`: `npm ci`, `npx prisma generate`, `npm run build`. Start it.
+   Skip `npm run db:deploy`, and do not run `prisma migrate dev` or `migrate reset`.
+3. Roll `web/` back with it.
+
+While on v1.4.0:
+- Invited people and applicants have no account, so they cannot log in and are not in the staff list.
+  Invitations, employee links and applications do not work until you update again. Their 72 hours go on.
+- Removed co-owners still have no access, but **any owner can switch any owner on or off**, also the
+  main owner. Do not run the seed: it would add an owner.
+- Approved employees are ordinary staff and keep working. Personal details are kept but not shown.
+- The punch after a held clock-in can clock someone in by mistake again after an approved correction.
+
+After updating again (with `npm run db:deploy`) everything is back. Check `npm run show-main-owner`.
+
 ## Run
 ```bash
 npm run dev                  # http://localhost:3000/api/health, reloads on change
@@ -157,8 +185,18 @@ npm run reset-owner-password
 ```
 It asks for the owner's email and twice for the new password (at least 8 characters), which is not
 shown while typing. It works only for owner accounts and only in a terminal, and takes no arguments.
-The owner is signed out everywhere. The API can keep running, but if the owner is blocked by the
-login limits, wait or restart it. Staff passwords are reset by an owner in the app.
+The owner is signed out everywhere. If the login is locked after too many wrong passwords, restart the
+API: that lifts the lock. Staff passwords are reset by an owner in the app.
+
+### Main owner
+Run these like the command above. Whoever can use the server can use them.
+```bash
+npm run show-main-owner      # who is the main owner, or will be after the v1.5 update; only reads
+npm run set-main-owner       # names another owner as main owner
+```
+`set-main-owner` asks for the email of an active owner account and then for a `yes`. It works at once,
+without a restart. The previous main owner becomes a co-owner, whom the new one can remove. It is not
+in the owner history of the app.
 
 ## Test
 ```bash
@@ -173,9 +211,6 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
 - Times are stored in UTC and returned as ISO 8601 strings.
 - Auth is a JWT in `Authorization: Bearer <token>`. Every request reloads the user,
   so deactivated accounts get `ACCOUNT_DISABLED` (401) right away.
-- Error codes used so far that the contract does not list: `UNAUTHORIZED` (401),
-  `INVALID_CREDENTIALS` (401), `FORBIDDEN` (403), `VALIDATION_ERROR` (400),
-  `INVALID_JSON` (400), `EMAIL_TAKEN` (409), `NOT_FOUND` (404), `INTERNAL` (500).
 - Outside tests (`NODE_ENV=test`), the server and the seed script refuse to start if
   `JWT_SECRET` is missing, under 32 characters, or still the example placeholder.
 - Device tokens and pairing codes are stored only as SHA-256 hashes, PINs as bcrypt hashes.
@@ -189,6 +224,10 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   reset the count. Logins for one email are handled one at a time, so parallel ones count too.
 - The counts are in memory, so a restart clears them. They are dropped after an hour, and at most
   10,000 emails without an account are kept (the oldest go first; real accounts are never pushed out).
+- Erased data (`PRAGMA secure_delete`) is overwritten, so a rejected applicant's details are not left in
+  unused space of the database file or of new backups. SQLite keeps this setting per connection, so the
+  API uses one connection that stays open (`src/db.ts`), whatever `DATABASE_URL` says. Older backups
+  are not changed.
 - The visitor's address is the one Caddy forwards in `X-Forwarded-For`. That header is only used on
   connections from this machine; for others the address of the connection itself counts.
 - Punches, sync, approvals, automatic closing and deactivation are handled one at a time inside the process, so
@@ -295,6 +334,39 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   for someone who had signed by then, and passes it on to an unanswered punch after it (v1.4). The
   time limit stays that of the held clock-in, also if the person was still unsigned. The punch
   before it may have been rejected since, if it was still open at the `punchedAt` of the later one.
+
+- An approved correction neither ends this rule nor shortens its time limit (v1.5). A real punch does,
+  also if a correction has replaced its record since.
+
+## Owners
+- The main owner is the one row in `main_owner`. If there is none, the oldest owner counts.
+- A "removed" co-owner is an owner account that is not active, also if an earlier build did that.
+- Any change to another owner under `/staff/:id` is refused by one check in `src/routes/staff.ts`, which
+  also covers the `/staff/:id/...` routes in other files.
+- The own password check counts in memory, per account, over a sliding 15 minutes. A restart clears
+  it, unlocking a login does not, and the right password does not reset it.
+- The history is newest first. Actions: `invited`, `cancelled`, `accepted`, `removed`, `restored`. `by` is
+  null when the fifth wrong try cancelled an invitation. Names are kept as they were then.
+- `GET /owners` lists only invitations that can still be accepted. Expired ones no longer block an email.
+- A code that is not 6 digits or an email that is not one is `VALIDATION_ERROR` and not a wrong try.
+
+## Locks
+- `lockedUntil` is when the lock ends if nothing else happens. `wrongTries` are those of the last hour.
+  With one place locked and another too, the later time is shown.
+- Unlocking a login forgets all its wrong passwords. Unlocking something that is gone, switched off or
+  revoked is `NOT_FOUND`. `GET /unlocks` is newest first.
+
+## Employee links and personal details
+- Only hashes of link tokens are stored. The 6-digit code is stored with bcrypt.
+- `/links/check` takes both kinds of link. On the other kind's own route a token is `LINK_INVALID`.
+- A link that was used says so, even after it expired.
+- The form is refused with `EMAIL_TAKEN` also for an open invitation or another waiting application.
+- Waiting forms are only in `employee_applications`. Approving copies the details, password and PIN to the
+  new account in one transaction; both decisions then clear them from the application.
+- Personal details are in `personal_details`, apart from `users`, so that no other route returns them by
+  accident. `PUT /staff/:id/personal` needs all four fields; null clears one.
+- Database copies hold all of this, also details erased later. Keep them private.
+- Unexpected errors on these routes are logged without the database's message.
 
 ## Correction and leave requests
 - Both take the PIN in the request, checked by the same code and with the same lockout count as

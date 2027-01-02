@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
-import { hashPassword, passwordSchema, verifyPassword } from '../auth';
-import { ApiError } from '../errors';
+import { hashPassword, passwordSchema } from '../auth';
 import { requireAuth } from '../middleware/auth';
 import { toTimeEntryDtos } from '../late';
+import { checkOwnPassword, wrongOwnPassword } from '../ownPassword';
+import { runAccountJob } from '../queue';
 import { overlapsRange, rangeSchema } from '../validation';
 
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1), newPassword: passwordSchema });
@@ -16,16 +17,13 @@ meRouter.use('/me', requireAuth);
 meRouter.put('/me/password', async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-    // 400, not 401: the token is fine, so clients should not treat this as a lost session.
-    const wrongPassword = new ApiError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
-    const { id, passwordHash } = req.user!;
-    if (!(await verifyPassword(currentPassword, passwordHash))) throw wrongPassword;
+    const { id, passwordHash } = await runAccountJob(() => checkOwnPassword(req.user!.id, currentPassword));
     // Matching the old hash stops this from undoing an owner reset made in the meantime.
     const { count } = await prisma.user.updateMany({
       where: { id, passwordHash },
       data: { passwordHash: await hashPassword(newPassword) },
     });
-    if (count === 0) throw wrongPassword;
+    if (count === 0) throw wrongOwnPassword();
     res.status(204).end();
   } catch (err) {
     next(err);

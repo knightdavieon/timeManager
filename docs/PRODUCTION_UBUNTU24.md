@@ -18,7 +18,7 @@ No Docker is needed. A Docker image does not exist yet.
   work on, first read [Running on the same server as the AI agents](#running-on-the-same-server-as-the-ai-agents).
 - Ubuntu 24.04, and a user with `sudo`.
 - A domain or subdomain (below: `time.yourcafe.com`) with an **A record** pointing to the VPS IP.
-- A release you have tested and tagged (below: `v1.1.0`).
+- A release you have tested and tagged (below: `v1.5.0`).
 
 Replace `time.yourcafe.com` everywhere with your own.
 
@@ -221,7 +221,7 @@ Add that line in GitHub: repository **Settings > Deploy keys > Add**. Leave
 ```bash
 git clone git@github.com:knightdavieon/timeManager.git app
 cd app
-git checkout v1.1.0
+git checkout v1.5.0
 ```
 
 ## 5. Settings (secrets)
@@ -261,22 +261,19 @@ npm run seed
 npm run build
 ```
 
-**Co-owner:** run the seed again with their details (nothing is saved in your history):
-
-```bash
-read -p "Name: " N; read -p "Email: " E; read -sp "Password: " P; echo
-SEED_OWNER_NAME="$N" SEED_OWNER_EMAIL="$E" SEED_OWNER_PASSWORD="$P" npm run seed
-unset N E P
-```
+The seed makes the first owner, who is the **main owner**. It does nothing once there is an owner.
 
 Then open `.env` again and delete the three `SEED_OWNER_*` lines.
 
-Web screens:
+**Co-owner:** do not use the seed. You invite them in the app, in step 9.
+
+Web screens. The second `echo` sets the cafe's legal name for the privacy text that new employees read:
 
 ```bash
 cd ~/app/web
 npm ci
 echo 'VITE_API_MODE=live' > .env
+echo 'VITE_CAFE_LEGAL_NAME="DrinkUp Cafe"' >> .env
 npm run build
 cp -r dist/. /var/www/timemanager/
 exit
@@ -359,6 +356,9 @@ curl https://time.yourcafe.com/api/health
    then use Chrome's menu **> Add to Home screen / Install app**.
 5. **Offline test:** turn Wi-Fi off, clock in and out, turn it on again, and check the
    timesheet and Punch issues.
+6. **Co-owner (optional):** as the main owner, open **Owners > Add co-owner**. Enter their name, their email
+   twice and your own password. You see a link and a 6-digit code, **only once**. Send the link, and tell
+   them the code by phone, not in the same chat. They choose their own password. The link works once, for 72 hours.
 
 ## 10. Daily backup
 
@@ -382,6 +382,11 @@ sudo ls -lh /var/backups/timemanager
 **Also copy backups off the server** (for example, download one each week). They
 contain pay data and the tablet key, so keep them private. They are not deleted
 automatically; check the disk now and then with `df -h`.
+
+**From v1.5, backups also hold personal details:** home addresses, phone numbers and emergency contacts
+of staff, and of people whose application is waiting. When you reject an application, the app erases that
+person's details, and new backups do not have them. **Older backups still do**, until you replace or delete
+them. This also counts for the copies on your own computer.
 
 ## 10a. Automatic copy to your own computer
 
@@ -535,10 +540,29 @@ sudo -iu timemanager
 cd ~/app/api
 npm run reset-owner-password
 exit
+sudo systemctl restart timemanager
 ```
 
-It asks for the owner's email and the new password. Owners who still know their password change it
+It asks for the owner's email and the new password. The restart is needed to lift the login block after too
+many wrong passwords. Owners who still know their password change it
 in the app under **Change password**.
+
+## 10c. Changing the main owner
+
+Use this only if the main owner leaves or can no longer use the account (v1.5 and later). The new main
+owner must already have an active owner account. **Whoever controls the server can use these
+commands**, so keep server access to people you trust.
+
+```bash
+sudo -iu timemanager
+cd ~/app/api
+npm run show-main-owner
+npm run set-main-owner
+exit
+```
+
+Type the new main owner's email, then `yes`. It works at once, without a restart. The previous main
+owner becomes a co-owner, whom the new one can remove. It is not recorded in the app's owner history.
 
 ## 11. Telegram alerts (optional)
 
@@ -551,6 +575,8 @@ sudo systemctl restart timemanager
 ```
 
 ## Updating to a new release
+
+**Going from v1.4.0 to v1.5.0?** Use [Updating to v1.5](#updating-to-v15) instead.
 
 First check that the tablet shows **nothing unsynced**. Replace `v1.2.0` with the new tag.
 
@@ -568,7 +594,205 @@ curl https://time.yourcafe.com/api/health
 
 The daily backup keeps one file per day, so this run replaces today's earlier one.
 
+## Updating to v1.5
+
+For going from v1.4.0 to v1.5.0. Do the steps in order, on the server, as your own user (`ubuntu`).
+Run one block at a time and wait until it is done. **If you see an error, stop and do not go on.** To go
+back, use [Rolling back from v1.5](#rolling-back-from-v15). If you are the app user (after step 3), type `exit` first.
+
+Before you start:
+
+- The offline test on the real tablet (step 9, number 5) has passed on v1.4.0.
+- The tag `v1.5.0` exists on GitHub.
+- The cafe is closed, and the tablet shows **Unsynced punches: 0**.
+
+### 1. Make a backup and check it
+
+```bash
+sudo /etc/cron.daily/timemanager-backup
+sudo sh -c 'cp -p "/var/backups/timemanager/prod-$(date +%F).db" /var/backups/timemanager/before-v1.5.0.db'
+sudo ls -lh /var/backups/timemanager/before-v1.5.0.db
+sudo sqlite3 /var/backups/timemanager/before-v1.5.0.db 'PRAGMA integrity_check;'
+```
+
+You must see the file with today's date and a size that is not 0, and then `ok`. If not, stop here. The
+app is still running and nothing has changed. The daily backup does not replace this file.
+
+### 2. Stop the app
+
+```bash
+sudo systemctl stop timemanager
+```
+
+### 3. Get the new code
+
+```bash
+sudo -iu timemanager
+```
+
+You are now the app user, until the `exit` in step 8.
+
+```bash
+cd ~/app && git fetch --tags && git checkout v1.5.0
+```
+
+```bash
+cd ~/app/api && npm ci && npx prisma generate && npm run build
+```
+
+Do not run `npm run db:deploy` yet.
+
+### 4. Set the cafe name and build the screens
+
+New employees see this name in the privacy text. It must be set **before** the build.
+
+```bash
+cd ~/app/web
+echo 'VITE_CAFE_LEGAL_NAME="DrinkUp Cafe"' >> .env
+cat .env
+```
+
+You must see these two lines. If the name is there twice, or something is wrong, fix it with `nano .env`.
+
+```
+VITE_API_MODE=live
+VITE_CAFE_LEGAL_NAME="DrinkUp Cafe"
+```
+
+```bash
+cd ~/app/web && npm ci && npm run build
+```
+
+### 5. See who will be the main owner, then STOP
+
+Only the main owner can add, remove and restore co-owners. The update picks the owner account that was made first.
+
+```bash
+cd ~/app/api && npm run show-main-owner
+```
+
+This only reads. It shows a line like this:
+
+```
+After the update, the main owner will be: Liza Cruz <liza@yourcafe.com>
+```
+
+**STOP. Read the name and the email.** Nothing asks you to confirm, so check it yourself.
+
+- **Right person:** go on, and skip step 7.
+- **Wrong person, or it says "switched off":** write down the email of the right owner. Go on, and do step 7.
+  Do not run `set-main-owner` now: it cannot work before step 6.
+- **No owner, an error, or you are not sure:** do not go on. The database has not changed yet, but the app
+  is still stopped: type `exit`, then follow [Rolling back from v1.5](#rolling-back-from-v15).
+
+### 6. Update the database and the screens
+
+This only adds to the database. Accounts, passwords, PINs and punches stay.
+
+```bash
+cd ~/app/api && npm run db:deploy
+```
+
+It must say that all migrations have been successfully applied. (Updating a second time, after going back,
+it says `No pending migrations to apply.`, which is also fine.) Then:
+
+```bash
+cp -r ~/app/web/dist/. /var/www/timemanager/
+```
+
+### 7. Only if step 5 showed the wrong person
+
+```bash
+cd ~/app/api && npm run set-main-owner
+```
+
+Type the email of the right owner, then `yes`. Check the result:
+
+```bash
+npm run show-main-owner
+```
+
+### 8. Start the app
+
+```bash
+exit
+```
+
+```bash
+sudo systemctl start timemanager
+```
+
+### 9. Check
+
+```bash
+systemctl status timemanager
+curl https://time.yourcafe.com/api/health
+```
+
+The first must say `active (running)`; press `q` to leave it. The second must answer without an error. Then:
+
+1. Sign in as the main owner. **Owners** shows the right person as main owner.
+2. **Staff**, **Timesheet** and **Payroll** show your people and hours as before.
+3. On the tablet, close the app and open it again. **Never clear its browser data.** It must still be paired.
+4. Have someone clock in and out on the tablet, and check the timesheet.
+5. In **New employees**, make a link and open it. The privacy text says **DrinkUp Cafe**, not "This cafe".
+   Do not fill in the form. Cancel the link.
+
+From now on, backups hold home addresses, phone numbers and emergency contacts. Keep every copy
+private (see [step 10](#10-daily-backup)).
+
+### Rolling back from v1.5
+
+Use this if the app does not work after the update, or if you stopped partway. Start as your own user
+(`ubuntu`): if you are the app user, type `exit` first. **Keep the current database**: v1.4.0 can use it. Do
+not put the backup back, because that loses every punch made since.
+
+If v1.5 still works, first check that the tablet shows **Unsynced punches: 0**, and decide the waiting applications.
+
+```bash
+sudo systemctl stop timemanager
+sudo sh -c 'umask 077; sqlite3 /var/lib/timemanager/prod.db ".backup /var/backups/timemanager/before-rollback-$(date +%F-%H%M).db"'
+sudo -iu timemanager
+```
+
+Do **not** run `npm run db:deploy` or the seed here.
+
+```bash
+cd ~/app && git checkout v1.4.0
+```
+
+```bash
+cd ~/app/api && npm ci && npx prisma generate && npm run build
+```
+
+```bash
+cd ~/app/web && npm ci && npm run build && cp -r dist/. /var/www/timemanager/
+```
+
+```bash
+exit
+```
+
+```bash
+sudo systemctl start timemanager
+curl https://time.yourcafe.com/api/health
+```
+
+On the tablet, close the app and open it again. Never clear its browser data.
+
+While you are on v1.4.0:
+
+- Co-owner invitations, employee links and applications do not work. These people cannot log in.
+- A removed co-owner still has no access, but **any owner can switch any other owner on or off**, also the main owner.
+- Personal details are kept, but not shown.
+
+To go to v1.5 again, do the steps of this section again. In step 1, use `before-v1.5.0-again.db` so that the
+first backup is kept. In step 4, do not add the cafe name a second time. In step 5 the line begins
+`The main owner is:`.
+
 ## Rolling back
+
+From v1.5.0 to v1.4.0, use [Rolling back from v1.5](#rolling-back-from-v15).
 
 Same steps as updating, but check out the older tag and **skip `npm run db:deploy`**.
 Keep the current database. Read the release's rollback notes in `CHANGELOG.md` first.

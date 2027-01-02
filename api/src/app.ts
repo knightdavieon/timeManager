@@ -13,6 +13,10 @@ import { shiftsRouter } from './routes/shifts';
 import { timesheetRouter } from './routes/timesheet';
 import { paySettingsRouter } from './routes/paySettings';
 import { payrollRouter } from './routes/payroll';
+import { ownersRouter } from './routes/owners';
+import { locksRouter } from './routes/locks';
+import { hiringRouter } from './routes/hiring';
+import { personalRouter } from './routes/personal';
 import { errorHandler, notFound } from './errors';
 
 export function createApp() {
@@ -38,6 +42,10 @@ export function createApp() {
   api.use(paySettingsRouter);
   api.use(payrollRouter);
   api.use(documentsRouter);
+  api.use(ownersRouter);
+  api.use(locksRouter);
+  api.use(hiringRouter);
+  api.use(personalRouter);
   app.use('/api', api);
 
   app.use(notFound);

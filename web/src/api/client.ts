@@ -1,5 +1,7 @@
 import type { Transport } from './transport';
 import type {
+  Application,
+  ApproveInput,
   BulkAddInput,
   BulkDeleteInput,
   BulkResult,
@@ -11,20 +13,28 @@ import type {
   DailyRate,
   Device,
   DocumentType,
+  EmployeeLink,
   Employment,
   Holiday,
   HolidayInput,
+  JoinInput,
   KioskConfig,
   KioskStaff,
   Leave,
   LeaveInput,
+  Locks,
   LoginResponse,
   LogoType,
   MyDocument,
+  NewEmployeeLink,
   OwnerDocument,
+  OwnerEvent,
+  OwnerInvitation,
+  OwnerRow,
   PairingCode,
   Payroll,
   PaySettings,
+  PersonalDetails,
   PinKey,
   PublishInput,
   PunchAction,
@@ -39,6 +49,7 @@ import type {
   SyncInput,
   TimeEntry,
   TimesheetRow,
+  UnlockRecord,
   User,
   WhoIsIn,
 } from './types';
@@ -50,6 +61,8 @@ export const KIOSK_TIMEOUT_MS = 8_000;
 export const DOCUMENTS_TIMEOUT_MS = 15_000;
 /** Signing and publishing must end in a clear answer, also when a phone loses its signal. */
 export const SIGN_TIMEOUT_MS = 60_000;
+/** Links are often opened on a phone with a weak signal. Waiting must end in a clear answer. */
+export const LINK_TIMEOUT_MS = 30_000;
 
 type Query = Record<string, string | undefined>;
 
@@ -78,6 +91,9 @@ export function createApi(
 ) {
   const user = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs?: number) =>
     transport({ method, path, body, token: getToken(), ...(timeoutMs && { timeoutMs }) }) as Promise<T>;
+  /** Links work without a login, so a session on the same phone is never sent or ended. */
+  const open = <T>(path: string, body: unknown) =>
+    transport({ method: 'POST', path, body, timeoutMs: LINK_TIMEOUT_MS }) as Promise<T>;
   const kiosk = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
     transport({ method, path, body, deviceToken: getDeviceToken(), timeoutMs: KIOSK_TIMEOUT_MS }) as Promise<T>;
 
@@ -205,6 +221,44 @@ export function createApi(
     /** Safe to repeat: once signed, the server answers ALREADY_SIGNED. */
     signDocument: (type: DocumentType, body: SignInput) =>
       user<void>('POST', `/me/documents/${encodeURIComponent(type)}/sign`, body, SIGN_TIMEOUT_MS),
+
+    // Owners. Adding, removing and restoring are for the main owner only.
+    listOwners: () => user<OwnerRow[]>('GET', '/owners'),
+    ownerHistory: () => user<OwnerEvent[]>('GET', '/owners/history'),
+    /** `password` is the main owner's own. */
+    inviteOwner: (body: { name: string; email: string; password: string }) =>
+      user<OwnerInvitation>('POST', '/owner-invitations', body, LINK_TIMEOUT_MS),
+    cancelOwnerInvitation: (id: string) => user<void>('DELETE', `/owner-invitations/${encodeURIComponent(id)}`),
+    changeOwner: (id: string, change: 'remove' | 'restore', body: { password: string; email: string }) =>
+      user<void>('POST', `/owners/${encodeURIComponent(id)}/${change}`, body, LINK_TIMEOUT_MS),
+
+    // Locks (owner)
+    listLocks: () => user<Locks>('GET', '/locks'),
+    unlock: (body: { deviceId: string } | { userId: string }) =>
+      user<{ unlocked: boolean }>('POST', '/locks/unlock', body),
+    listUnlocks: () => user<UnlockRecord[]>('GET', '/unlocks'),
+
+    // Employee links and applications (owner)
+    createEmployeeLink: (label?: string) =>
+      user<NewEmployeeLink>('POST', '/employee-links', label ? { label } : {}, LINK_TIMEOUT_MS),
+    listEmployeeLinks: () => user<EmployeeLink[]>('GET', '/employee-links'),
+    cancelEmployeeLink: (id: string) => user<void>('DELETE', `/employee-links/${encodeURIComponent(id)}`),
+    listApplications: () => user<Application[]>('GET', '/applications'),
+    approveApplication: (id: string, body: ApproveInput) =>
+      user<User>('POST', `/applications/${encodeURIComponent(id)}/approve`, body, LINK_TIMEOUT_MS),
+    rejectApplication: (id: string) => user<void>('POST', `/applications/${encodeURIComponent(id)}/reject`),
+
+    // Personal details
+    getPersonal: (staffId: string) => user<PersonalDetails>('GET', `/staff/${encodeURIComponent(staffId)}/personal`),
+    setPersonal: (staffId: string, body: PersonalDetails) =>
+      user<unknown>('PUT', `/staff/${encodeURIComponent(staffId)}/personal`, body),
+    myPersonal: () => user<PersonalDetails>('GET', '/me/personal'),
+
+    // Opened from a link, without a login
+    checkLink: (token: string) => open<void>('/links/check', { token }),
+    join: (body: JoinInput) => open<unknown>('/join', body),
+    acceptOwnerInvitation: (body: { token: string; email: string; code: string; password: string }) =>
+      open<void>('/owner-invitations/accept', body),
 
     // Logo. Reading it needs no login; `data` is base64.
     getLogo: () => transport({ method: 'GET', path: '/branding/logo', blob: true }) as Promise<Blob>,

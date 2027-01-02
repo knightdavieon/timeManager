@@ -6,6 +6,7 @@ import { ErrorText } from '../../components/ErrorText';
 import { useAction } from '../../hooks';
 import { MIN_PASSWORD } from '../../limits';
 import { JobDetails } from './JobDetails';
+import { PersonalDetailsForm } from './PersonalDetailsForm';
 
 interface Props {
   person: User;
@@ -99,6 +100,7 @@ export function ManageStaff({ person, onStart, onChanged, onClose }: Props) {
       </form>
 
       <JobDetails person={person} onStart={onStart} onChanged={onChanged} />
+      <PersonalDetailsForm person={person} onStart={onStart} onChanged={onChanged} />
 
       <form className="fields" onSubmit={savePin} noValidate>
         <label>

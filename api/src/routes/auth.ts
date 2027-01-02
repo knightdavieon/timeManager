@@ -24,7 +24,12 @@ authRouter.post('/auth/login', async (req, res, next) => {
     const user = await oneLoginAtATime(email, async () => {
       checkLoginLimits(email, address);
       const found = await prisma.user.findUnique({ where: { email } });
-      const passwordOk = await verifyPassword(password, found?.passwordHash ?? (await noAccountHash));
+      const waiting = found ? null : await prisma.employeeApplication.findFirst({ where: { email, status: 'waiting' } });
+      const hash = found?.passwordHash ?? waiting?.passwordHash ?? (await noAccountHash);
+      const passwordOk = await verifyPassword(password, hash);
+      if (waiting && passwordOk) {
+        throw new ApiError(401, 'APPROVAL_PENDING', 'An owner still has to approve your account. Please wait');
+      }
       // Same error for unknown email and wrong password.
       if (!found || !passwordOk) {
         recordLoginFailure(email, address, found !== null);

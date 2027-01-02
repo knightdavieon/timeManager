@@ -5,6 +5,7 @@ import { prisma } from '../db';
 import { hashPassword, passwordSchema, pinSchema } from '../auth';
 import { closeDueEntries } from '../autoClose';
 import { ApiError } from '../errors';
+import { cannotChangeOwner } from '../mainOwner';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { runExclusive } from '../queue';
 import { toUserDto } from '../serialize';
@@ -31,6 +32,19 @@ const setPinSchema = z.object({ pin: pinSchema });
 export const staffRouter = Router();
 
 staffRouter.use('/staff', requireAuth, requireRole('owner'));
+
+// For every route under /staff/:id, also those in other files: this router comes first in app.ts.
+staffRouter.use('/staff/:id', async (req, _res, next) => {
+  try {
+    const { id } = req.params;
+    if (req.method !== 'GET' && id !== req.user!.id && (await prisma.user.count({ where: { id, role: 'owner' } }))) {
+      throw cannotChangeOwner();
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 staffRouter.post('/staff', async (req, res, next) => {
   try {

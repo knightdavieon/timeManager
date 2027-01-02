@@ -11,6 +11,9 @@ import { BulkShiftsPage } from './pages/owner/BulkShiftsPage';
 import { DashboardPage } from './pages/owner/DashboardPage';
 import { DevicesPage } from './pages/owner/DevicesPage';
 import { DocumentsPage } from './pages/owner/DocumentsPage';
+import { LocksPage } from './pages/owner/LocksPage';
+import { NewEmployeesPage } from './pages/owner/NewEmployeesPage';
+import { OwnersPage } from './pages/owner/OwnersPage';
 import { PayrollPage } from './pages/owner/PayrollPage';
 import { PaySettingsPage } from './pages/owner/PaySettingsPage';
 import { PrintTimesheetsPage } from './pages/owner/PrintTimesheetsPage';
@@ -21,6 +24,9 @@ import { ShiftsPage } from './pages/owner/ShiftsPage';
 import { SignedCopyPage } from './pages/owner/SignedCopyPage';
 import { StaffPage } from './pages/owner/StaffPage';
 import { TimesheetPage } from './pages/owner/TimesheetPage';
+import { JoinOwnerPage } from './pages/public/JoinOwnerPage';
+import { JoinPage } from './pages/public/JoinPage';
+import { MyDetailsPage } from './pages/staff/MyDetailsPage';
 import { MyDocumentsPage } from './pages/staff/MyDocumentsPage';
 import { MyHoursPage } from './pages/staff/MyHoursPage';
 import { MyShiftsPage } from './pages/staff/MyShiftsPage';
@@ -55,13 +61,16 @@ const OWNER_NAV: NavGroup[] = [
     title: 'Team',
     items: [
       { to: '/owner/staff', label: 'Staff', icon: 'people' },
+      { to: '/owner/new-employees', label: 'New employees', icon: 'link' },
       { to: '/owner/documents', label: 'Documents', icon: 'sign' },
+      { to: '/owner/owners', label: 'Owners', icon: 'person' },
     ],
   },
   {
     title: 'Settings',
     items: [
       { to: '/owner/devices', label: 'Devices', icon: 'tablet' },
+      { to: '/owner/locks', label: 'Locks', icon: 'lock' },
       { to: '/owner/settings', label: 'Logo', icon: 'image' },
       { to: '/owner/password', label: 'Change password', icon: 'key' },
     ],
@@ -74,6 +83,7 @@ const STAFF_NAV: NavGroup[] = [
       { to: '/staff/shifts', label: 'My shifts', icon: 'calendar' },
       { to: '/staff/hours', label: 'My hours', icon: 'clock' },
       { to: '/staff/documents', label: 'My documents', icon: 'sign' },
+      { to: '/staff/details', label: 'My details', icon: 'person' },
       { to: '/staff/password', label: 'Change password', icon: 'key' },
     ],
   },
@@ -109,6 +119,9 @@ export function AppRoutes() {
         <Route path="staff" element={<StaffPage />} />
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="documents/signed/:staffId/:id" element={<SignedCopyPage />} />
+        <Route path="new-employees" element={<NewEmployeesPage />} />
+        <Route path="owners" element={<OwnersPage />} />
+        <Route path="locks" element={<LocksPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="password" element={<ChangePasswordPage />} />
@@ -126,6 +139,7 @@ export function AppRoutes() {
         <Route path="shifts" element={<MyShiftsPage />} />
         <Route path="hours" element={<MyHoursPage />} />
         <Route path="documents" element={<MyDocumentsPage />} />
+        <Route path="details" element={<MyDetailsPage />} />
         <Route path="documents/signed/:id" element={<MySignedCopyPage />} />
         <Route path="password" element={<ChangePasswordPage />} />
         <Route index element={<StaffHome />} />
@@ -142,6 +156,9 @@ export function App({ transport }: { transport: Transport }) {
       <Routes>
         {/* The kiosk stays outside AuthProvider so it never touches a staff/owner session. */}
         <Route path="/kiosk" element={<KioskPage transport={transport} />} />
+        {/* So do the links, which work without a login and must not end anyone's session. */}
+        <Route path="/join" element={<JoinPage transport={transport} />} />
+        <Route path="/join-owner" element={<JoinOwnerPage transport={transport} />} />
         <Route
           path="*"
           element={

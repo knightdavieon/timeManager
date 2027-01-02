@@ -7,6 +7,7 @@ import { Brand } from '../branding/Logo';
 
 const ERROR_MESSAGES: Record<string, string> = {
   ACCOUNT_DISABLED: 'This account has been disabled. Ask the owner for help.',
+  APPROVAL_PENDING: 'An owner has not approved your account yet. Wait for the owner, then log in again.',
   TOO_MANY_ATTEMPTS: 'Too many attempts. Try again later.',
   NETWORK_ERROR: 'Cannot reach the server. Check your connection.',
 };
