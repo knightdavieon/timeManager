@@ -41,7 +41,7 @@ up. All times are Manila time.
 | Alerts | Missed clock-out by Telegram, off until it is set up. |
 | Screens | Cafe design, grouped menu, owner dashboard, logo, printed timesheets with or without money. |
 
-Not done yet: the offline test on the real tablet. It must be done before the v1.5 live update (section 12).
+Not done yet: the offline test on the real tablet, on a practice copy. It must pass before the v1.5 live update (SAFE-2 item 3).
 
 ## 2. v1.3: contract and NDA signing (built and merged, not live)
 
@@ -295,7 +295,7 @@ the next release; the PM should mark it cancelled there.
 
 ## 3. Owner decisions
 
-Decisions 31 to 51, for v1.5, are in section 9. Those below are all on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
+Decisions 31 to 54, for v1.5, are in section 9. Those below are all on **2026-12-27**. The owner chose the recommended option for questions 1 to 17, then chose
 option A for the lunch break case (18). After the first QA round, the owner approved 19 and 20, which
 add to 3, 16 and 18. Decision 21 came with the v1.3 acceptance and is for v1.4. For 22 to 27, the owner
 chose the recommended option A for all six v1.4 questions. Decision 28 then cancelled the backup button,
@@ -513,7 +513,7 @@ People in the examples: **Liza** is the main owner, **Marco** is a co-owner, **A
 | 34 | New employees join by a link the owner sends. It works once, for 3 days, and can be cancelled. Nothing is active until an owner approves. | HIRE-1 to HIRE-3 |
 | 35 | Correct the untrue line on the tablet (v1.4 question 1). | FIX-1 |
 | 36 | Hold the going-home punch even after an approved correction (v1.4 question 2, option B). | FIX-2 |
-| 37 | The main owner is the oldest owner account. In the live app that is the owner's own account, the first one made by the setup command. The update shows its name and email and waits for a yes. | OWN-1 |
+| 37 | The main owner is the oldest owner account. In the live app that is the owner's own account, the first one made by the setup command. The update shows its name and email and waits for a yes. Decision 52 says what counts as the yes. | OWN-1 |
 | 38 | If the main owner is locked out for good, only server commands help: one resets the password and unlocks the login, another names a different owner as main. | OWN-1 |
 | 39 | A co-owner link also needs a 6-digit code, told by phone. Five wrong tries cancel the invitation. | OWN-2 |
 | 40 | Only the main owner adds co-owners and cancels their invitations. | OWN-2 |
@@ -527,7 +527,10 @@ People in the examples: **Liza** is the main owner, **Marco** is a co-owner, **A
 | 48 | A restored co-owner logs in with their old password. | OWN-3 |
 | 49 | My readings of the request are right: any owner can unlock, invite employees, cancel employee links, and approve or reject; co-owner invitations are links too, for 3 days; an emergency contact is a name and a phone number; all fields are required; approval has no time limit; the rate counts from the start date; employee links can have a label. | All |
 | 50 | Every v1.5 feature is a must. | All |
-| 51 | The offline test on the real tablet after v1.4 is still not done. It must be done before the v1.5 live update. | SAFE-2, section 12 |
+| 51 | The offline test on the real tablet after v1.4 is still not done. It must be done before the v1.5 live update. Decision 53 says how. | SAFE-2, section 12 |
+| 52 | The shown name and email, plus the STOP step in the server guide, count as the yes. The app itself does not ask. | OWN-1 item 2 |
+| 53 | One offline test on the real tablet, on a practice copy updated from v1.4.0 to v1.5, never the live app. It also closes the old v1.4 tablet test (SAFE-1 item 2). | SAFE-2 item 3, section 12 |
+| 54 | The rollback steps are in the server guide. `CHANGELOG.md` points there. | SAFE-2 item 6 |
 
 ### LOCK-1 See and unlock locked tablets and logins
 For: owners. Priority: must.
@@ -572,8 +575,10 @@ For: the main owner. Priority: must.
 1. After the update there is exactly one main owner: the oldest owner account. In the live app that is the first one,
    made by the setup command. The owner view marks that person "Main owner"
    and the others "Co-owner".
-2. The update first shows the name and email of the account that will be the main owner, and waits for a yes. If that
-   account is wrong or inactive, the owner names another owner account at that moment.
+2. Before the database changes, a command in the update steps shows the name and email of the account that will be the main
+   owner. The server guide then says STOP and check them. Going on to the next step is the yes; the app itself does not ask.
+   Example: Liza reads "Liza Cruz, liza@yourcafe.com", sees that it is right, and goes on. If the account is wrong or
+   inactive, the guide has her name another owner account during the update, before the app is started again.
 3. Changing Liza's name or email, or restarting the app, does not change who is the main owner.
 4. Nobody can remove, switch off or demote the main owner in the app, including Liza herself.
 5. Marco cannot switch off, switch on, rename or change the email of Liza or any other owner. This also holds if
@@ -789,18 +794,21 @@ Out of scope: changing how corrections are approved.
 ### SAFE-2 The update is safe for the live app
 For: owners. Priority: must.
 
-**Before the v1.5 live update:** the offline test on the real tablet after v1.4 must be done and passed. It is still not
+**Before the v1.5 live update:** the offline test on the real tablet (item 3) must be done and passed. It is still not
 done (section 12).
 
 1. On a test copy of v1.4.0 with existing data, every account, shift, punch, request, rate, pay setting and signed document
    is the same after the update. Everyone's password and PIN still work.
 2. The test copy has two owners: after the update exactly one is the main owner, the one whose account was made first.
-3. A tablet still showing v1.4.0 can send its saved punches, and none are lost.
+3. A tablet still showing v1.4.0 can send its saved punches, and none are lost. This is tried once on the real tablet, with
+   a practice copy, never the live app: Ana clocks in while the tablet is offline, the copy is updated from v1.4.0 to v1.5,
+   and the tablet goes online without a reload. Her clock-in is in her timesheet once, with the time she tapped. This test
+   also closes SAFE-1 item 2.
 4. After going back to v1.4.0, the app runs on the same database. Waiting applicants and invited co-owners still cannot log
    in, and are not in v1.4.0's staff list, where "Make active again" would let them in.
 5. After going back, a removed co-owner still has no access. The rollback notes say that v1.4.0 does not protect the main
    owner, and that invitations do not work until updating again.
-6. The rollback steps are in `CHANGELOG.md`.
+6. The rollback steps are in the server guide, `docs/PRODUCTION_UBUNTU24.md`, and `CHANGELOG.md` points there.
 7. No links, passwords, PINs or personal details are in the logs of the whole test run.
 
 Out of scope: updating the live server, which the owner does.
@@ -850,7 +858,7 @@ contract, after the owner approves the exact wording.
 | C11 | Secrets never returned twice or logged: add link secrets and the 6-digit code to the "never return or log" line. The link and code are shown once, when made. | OWN-2, HIRE-1 |
 | C12 | The wording below. | FIX-2 |
 | C13 | The missing route and errors of M13. | Existing behaviour |
-| C14 | Server commands: the setup command does nothing once an owner exists, the reset command also unlocks the login, and a new command names another owner as main. How the update picks the main owner and waits for a yes. | OWN-1 |
+| C14 | Server commands: the setup command does nothing once an owner exists, the reset command also unlocks the login, and a new command names another owner as main. How the update picks the main owner, and a command that shows who it will be before the update. | OWN-1 |
 
 FIX-1 needs no contract change: that line is only on the tablet's screen, and the server's message stays the same.
 
@@ -882,11 +890,11 @@ Adds to the held "in" rules of v1.3 and v1.4.
 2. Approve the exact wording for the other contract changes, once it is written.
 
 **Before the v1.5 live update**
-3. Do the offline test on the real tablet. **Not done yet** as of 2027-01-02. It is test A in `v1.4-acceptance.md`, on a
-   practice copy, never the live app. It also closes SAFE-1 item 2, the last open v1.4 criterion. If it fails, v1.5 does not
-   go live until that is fixed.
+3. Do the offline test on the real tablet. **Not done yet** as of 2027-01-02. It is test A in `v1.5-acceptance.md`:
+   one test on a practice copy, updated from v1.4.0 to v1.5, never the live app. It also closes SAFE-1 item 2, the last open
+   v1.4 criterion. If it fails, v1.5 does not go live until that is fixed.
 4. Give the cafe's legal name for the text on the employee form (HIRE-2 item 4). A lawyer may want to read that text.
-5. Say yes to the main owner's name and email when the update shows them.
+5. At the STOP step of the update, check the main owner's name and email. Going on is your yes.
 
 **Later, not blocking v1.5**
 6. Ask a lawyer or accountant how long to keep the details of someone who left (decision 46).

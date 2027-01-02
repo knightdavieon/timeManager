@@ -602,7 +602,8 @@ back, use [Rolling back from v1.5](#rolling-back-from-v15). If you are the app u
 
 Before you start:
 
-- The offline test on the real tablet (step 9, number 5) has passed on v1.4.0.
+- The offline test on the real tablet has passed on a **practice copy** (v1.4.0, then updated to v1.5.0
+  while a punch was still unsent). Never use the live app for this test.
 - The tag `v1.5.0` exists on GitHub.
 - The cafe is closed, and the tablet shows **Unsynced punches: 0**.
 
