@@ -450,7 +450,9 @@ export function KioskHome({ api, onDeviceRejected }: Props) {
             <div role="status">
               <h1>{step.staff.name}</h1>
               <p className="punch-action">Saved for an owner to review. You are not clocked in.</p>
-              <p className="notice">Your earlier clock in is also waiting for the owner. Next time you start work, clock in as usual.</p>
+              <p className="notice">
+                An earlier punch of yours is also waiting for the owner. Next time you start work, clock in as usual.
+              </p>
             </div>
             <button type="button" className="primary" onClick={showNames}>
               Done

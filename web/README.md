@@ -26,6 +26,7 @@ npm run dev            # http://localhost:5173
   Demo logins are shown on the login page:
   - Owner: `owner@cafe.test` / `owner1234`
   - Staff: `staff@cafe.test` / `staff1234`
+  - Co-owner: `marco@cafe.test` / `marco1234` (the owner above is the main owner)
   - Disabled: `inactive@cafe.test` / `inactive1234`
   - Staff who is currently clocked in: `bea@cafe.test` / `bea12345`
   - Five wrong passwords for one email block its login for 15 minutes. Reloading the page clears this.
@@ -41,9 +42,16 @@ npm run dev            # http://localhost:5173
   - Pay: rules, daily rates and holidays are under `/owner/pay-settings`, the cutoff report under `/owner/payroll`.
     Choose **Previous cutoff** for the samples: Sam has short time to decide, a day to check and 3 hours on
     a rest day that need an amount, and Bea has overtime that offsets short time. The mock's pay math is only for trying the screens; the backend decides the real amounts.
+  - Links: `/join#demo-join` opens the form for a new employee, and `/join-owner#demo-owner` a co-owner invitation for
+    `nina@cafe.test` with code `246810`. A link you make yourself is forgotten when it opens in another tab, because that is
+    a reload. Dina is waiting for approval under `/owner/new-employees`: her login (`dina@cafe.test` / `dina1234`) says so.
+  - Locks: log out, type a wrong password five times for `staff@cafe.test`, then log in as owner without reloading and open
+    `/owner/locks`.
   - Documents: `/owner/documents` starts with both documents unpublished, so everyone can clock in. To try signing, replace the
     [brackets] and publish, set the job details under **Staff > Manage**, then log out and log in as staff without reloading.
     Once both are published, an unsigned person cannot clock in on the kiosk. Reloading the page clears all of it.
+- `VITE_CAFE_LEGAL_NAME`: the cafe's legal name in the privacy text of the new employee form. Set it in `web/.env` before
+  `npm run build`, and build again after a change. Without it the text says "This cafe". It is not a secret.
 - `VITE_API_MODE=live`: calls `/api`, which the dev and preview servers proxy to `API_PROXY_TARGET`
   (default `http://127.0.0.1:3000`). Restart `npm run dev` after changing `.env`.
 
@@ -78,8 +86,9 @@ A new version downloads in the background and starts only when the kiosk is on t
 
 - `src/api/` — contract types, typed client for every endpoint in `API_CONTRACT.md`, fetch and mock transports
 - `src/auth/` — session (token in localStorage), `RequireRole` route guard
-- `src/pages/owner/` — `/owner/dashboard` (landing page), `/owner/timesheet/print` (print or save as PDF), `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/documents` (publish, who has signed, signed copies), `/owner/documents/signed/:staffId/:id` (print), `/owner/devices`, `/owner/settings`, `/owner/password`
-- `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/documents` (landing page while something needs signing), `/staff/documents/signed/:id`, `/staff/password`
+- `src/pages/owner/` — `/owner/dashboard` (landing page), `/owner/timesheet/print` (print or save as PDF), `/owner/shifts`, `/owner/bulk-shifts`, `/owner/timesheet`, `/owner/punch-issues`, `/owner/requests`, `/owner/payroll`, `/owner/pay-settings`, `/owner/staff`, `/owner/documents` (publish, who has signed, signed copies), `/owner/documents/signed/:staffId/:id` (print), `/owner/new-employees` (links, approvals), `/owner/owners`, `/owner/locks`, `/owner/devices`, `/owner/settings`, `/owner/password`
+- `src/pages/staff/` — `/staff/shifts`, `/staff/hours`, `/staff/documents` (landing page while something needs signing), `/staff/documents/signed/:id`, `/staff/details`, `/staff/password`
+- `src/pages/public/` — `/join` and `/join-owner`, opened from a link without a login. The secret is after the `#`; never store or log it
 - `src/styles.css` — the chosen look from `mockups/chosen/`; colours are named at the top and checked for contrast
 - `src/branding/` — loads the logo and shows it beside the app name
 - `src/components/`, `src/hooks.ts` — shared pieces (week calendar, confirm button, loading and saving)

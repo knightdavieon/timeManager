@@ -17,6 +17,9 @@ const MESSAGES: Record<string, string> = {
   VERSION_CHANGED: 'The text changed while you were reading it, so your signature was not saved. Read the new text, then sign it.',
   ALREADY_SIGNED: 'You already signed this document.',
   DETAILS_MISSING: 'Some of your details are not set yet, so this cannot be signed. Ask the owner to complete them.',
+  TOO_MANY_ATTEMPTS: 'Too many wrong passwords. Wait 15 minutes, then try again. Nothing was changed.',
+  CANNOT_CHANGE_OWNER: 'An owner account cannot be changed by another owner.',
+  NOT_MAIN_OWNER: 'Only the main owner can do that.',
   EMAIL_TAKEN: 'Another account already uses this email.',
 };
 

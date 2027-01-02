@@ -5,6 +5,7 @@ import { mockBulkShifts } from './mockBulk';
 import { createMockDocuments } from './mockDocuments';
 import { createMockOffline, newEntry } from './mockOffline';
 import { createMockPayroll, seedPayroll } from './mockPayroll';
+import { createMockPeople } from './mockPeople';
 import { createMockRequests } from './mockRequests';
 import type { CorrectionInput, Device, LeaveInput, PunchAction, PunchIssue, PunchResult, Shift, SyncInput, TimeEntry, User } from './types';
 
@@ -14,7 +15,7 @@ import type { CorrectionInput, Device, LeaveInput, PunchAction, PunchIssue, Punc
  * Demo credentials are fake and only exist in mock mode.
  */
 
-interface MockUser extends User {
+export interface MockUser extends User {
   password: string;
   pin?: string;
   /** Goes up on an owner reset, which makes older tokens invalid. */
@@ -23,6 +24,7 @@ interface MockUser extends User {
 
 export const MOCK_CREDENTIALS = {
   owner: { email: 'owner@cafe.test', password: 'owner1234' },
+  coOwner: { email: 'marco@cafe.test', password: 'marco1234' },
   staff: { email: 'staff@cafe.test', password: 'staff1234' },
   inactive: { email: 'inactive@cafe.test', password: 'inactive1234' },
 } as const;
@@ -45,9 +47,15 @@ const PIN_FAILURE_WINDOW_MS = 5 * 60_000;
 
 /** Wrong passwords per email. The mock has one address, so both limits count the same failures. */
 const LOGIN_LIMITS = [
-  { max: 5, windowMs: 15 * 60_000 },
-  { max: 20, windowMs: 60 * 60_000 },
+  { max: 5, windowMs: 15 * 60_000, scope: 'one_place' as const },
+  { max: 20, windowMs: 60 * 60_000, scope: 'everywhere' as const },
 ];
+
+/** When a lock after `max` failures inside the window ends, or null when there is none. */
+function lockEnd(failures: number[], max: number, windowMs: number): number | null {
+  const recent = failures.filter((t) => Date.now() - t < windowMs);
+  return recent.length < max ? null : recent[recent.length - max] + windowMs;
+}
 
 function seedUsers(): MockUser[] {
   return [
@@ -62,6 +70,7 @@ function seedUsers(): MockUser[] {
       email: 'bea@cafe.test',
       password: 'bea12345',
     },
+    { id: 'u-owner2', name: 'Marco Coowner', role: 'owner', active: true, ...MOCK_CREDENTIALS.coOwner },
     { id: 'u-inactive', name: 'Ian Inactive', role: 'staff', active: false, ...MOCK_CREDENTIALS.inactive },
   ];
 }
@@ -192,6 +201,36 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
   const openEntry = (userId: string) => entries.find((e) => e.userId === userId && !e.clockOut);
   let pinFailures: number[] = [];
   const loginFailures = new Map<string, number[]>();
+
+  function loginLock(email: string) {
+    const failures = loginFailures.get(email.trim().toLowerCase()) ?? [];
+    const ends = LOGIN_LIMITS.flatMap(({ max, windowMs, scope }) => {
+      const until = lockEnd(failures, max, windowMs);
+      return until === null ? [] : [{ until, scope }];
+    });
+    if (ends.length === 0) return null;
+    return {
+      until: Math.max(...ends.map((e) => e.until)),
+      scope: ends.at(-1)!.scope,
+      wrongTries: failures.filter((t) => Date.now() - t < 60 * 60_000).length,
+    };
+  }
+
+  const people = createMockPeople({
+    users,
+    devices,
+    seed: options.seedActivity !== false,
+    authUser,
+    requireOwner,
+    tabletLock: () => lockEnd(pinFailures, MAX_PIN_FAILURES, PIN_FAILURE_WINDOW_MS),
+    clearTablet: () => void (pinFailures = []),
+    loginLock,
+    clearLogin: (email) => void loginFailures.delete(email.trim().toLowerCase()),
+    setJob: (staffId, { position, startDate, employmentType, dailyRate }) => {
+      documents.employment('PUT', staffId, { position, startDate, employmentType });
+      payroll.handle('PUT', `/staff/${staffId}/rate`, new URLSearchParams(), { dailyRate, effectiveFrom: startDate });
+    },
+  });
 
   function requireDevice(req: ApiRequest): void {
     if (
@@ -372,6 +411,16 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       Date.parse(e.clockIn) < Date.parse(bounds.to) &&
       (e.clockOut ? Date.parse(e.clockOut) : Date.now()) > Date.parse(bounds.from);
     const minutesOf = (e: TimeEntry) => (e.clockOut ? minutesInRange(e.clockIn, e.clockOut, bounds) : 0);
+    const account = /^\/staff\/([^/]+)/.exec(path);
+    if (account && req.method !== 'GET') {
+      const owner = requireOwner(req);
+      const target = users.find((u) => u.id === decodeURIComponent(account[1]));
+      if (target?.role === 'owner' && target !== owner) {
+        throw new ApiError(403, 'CANNOT_CHANGE_OWNER', 'Another owner cannot be changed.');
+      }
+    }
+    const answered = people.handle(req);
+    if (answered) return answered.value;
     if (/^\/(pay-settings|holidays|payroll)(\/|$)/.test(path) || /^\/staff\/[^/]+\/rates?$/.test(path)) {
       requireOwner(req);
       return payroll.handle(req.method, path, query, req.body);
@@ -419,10 +468,13 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
         const now = Date.now();
         const failures = loginFailures.get(address) ?? [];
         // Checked before the password, so the right one is refused too.
-        if (LOGIN_LIMITS.some(({ max, windowMs }) => failures.filter((t) => now - t < windowMs).length >= max)) {
+        if (loginLock(address)) {
           throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts.');
         }
         const u = users.find((x) => x.email.toLowerCase() === address);
+        if (people.isWaiting(address, password)) {
+          throw new ApiError(401, 'APPROVAL_PENDING', 'Waiting for an owner to approve.');
+        }
         if (!u || u.password !== password) {
           loginFailures.set(address, [...failures, now]);
           throw new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong email or password.');
@@ -447,9 +499,7 @@ export function createMockTransport(options: { delayMs?: number; seedActivity?: 
       case 'PUT /me/password': {
         const u = authUser(req);
         const { currentPassword, newPassword } = (req.body ?? {}) as Record<string, string | undefined>;
-        if (currentPassword !== u.password) {
-          throw new ApiError(400, 'INVALID_CURRENT_PASSWORD', 'Current password is incorrect.');
-        }
+        people.checkOwnPassword(u, currentPassword);
         if (!newPassword || newPassword.length < 8) throw invalid('Password must be at least 8 characters.');
         u.password = newPassword;
         return undefined;

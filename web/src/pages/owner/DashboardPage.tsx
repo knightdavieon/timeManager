@@ -155,6 +155,8 @@ function OpenCount({ label, to, load }: {
 const loadIssues = (api: Api) => api.listPunchIssues();
 const loadCorrections = (api: Api) => api.listCorrections();
 const loadLeave = (api: Api) => api.listLeave();
+/** The server lists only those still waiting. */
+const loadApplications = async (api: Api) => (await api.listApplications()).map(() => ({ status: 'open' }));
 
 function ThisCutoff({ now }: { now: Date }) {
   const load = useCallback(
@@ -322,6 +324,7 @@ export function DashboardPage() {
           <OpenCount label="Punch issues" to="/owner/punch-issues" load={loadIssues} />
           <OpenCount label="Corrections" to="/owner/requests" load={loadCorrections} />
           <OpenCount label="Leave requests" to="/owner/requests" load={loadLeave} />
+          <OpenCount label="New employees" to="/owner/new-employees" load={loadApplications} />
         </Widget>
         <Tablets now={now} />
         <ThisCutoff now={now} />

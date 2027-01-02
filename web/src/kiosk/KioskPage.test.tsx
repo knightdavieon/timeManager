@@ -174,6 +174,10 @@ describe('kiosk punch', () => {
     await enterPin('Sam Staff', '1234');
     const result = await screen.findByRole('status');
     expect(result).toHaveTextContent('Saved for an owner to review. You are not clocked in.');
+    expect(result).toHaveTextContent(
+      'An earlier punch of yours is also waiting for the owner. Next time you start work, clock in as usual.',
+    );
+    expect(result).not.toHaveTextContent(/your earlier clock in/i);
     expect(screen.queryByRole('button', { name: 'Enter' })).not.toBeInTheDocument();
     await userEvent.setup().click(button('Done'));
     expect(screen.getByRole('heading', { name: 'Who are you?' })).toBeInTheDocument();
