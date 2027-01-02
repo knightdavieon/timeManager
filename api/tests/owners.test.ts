@@ -312,6 +312,21 @@ describe('server commands', () => {
     await expect(changeMainOwner(answers('liza@test.com'))).rejects.toThrow(/switched off/);
   });
 
+  it('names the command for a switched-off main owner only when it can work', async () => {
+    await prisma.user.update({ where: { id: liza.id }, data: { active: false } });
+    expect(await describeMainOwner()).toContain('switched off. Name another owner with: npm run set-main-owner');
+    // As before the update: without the table.
+    await prisma.$executeRawUnsafe('ALTER TABLE main_owner RENAME TO main_owner_away');
+    try {
+      const text = await describeMainOwner();
+      expect(text).toContain('After the update, the main owner will be: liza');
+      expect(text).toContain('switched off. After npm run db:deploy, name another owner with: npm run set-main-owner');
+      await expect(changeMainOwner(async () => 'marco@test.com')).rejects.toThrow(/db:deploy first. Nothing was changed/);
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE main_owner_away RENAME TO main_owner');
+    }
+  });
+
   it('takes the oldest owner while none is stored', async () => {
     await prisma.mainOwner.deleteMany();
     expect((await statuses())['liza@test.com']).toBe('main');
