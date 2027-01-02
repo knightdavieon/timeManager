@@ -629,6 +629,70 @@ describe('unanswered punches after a held clock-in (PUNCH-1)', () => {
   });
 });
 
+describe('approved corrections after a held clock-in (FIX-2)', () => {
+  const OVERNIGHT = { start: '10 21:00', end: '11 06:00' };
+  const hold = async (...punches: ReturnType<typeof saved>[]) => {
+    vi.setSystemTime(Date.parse(punches.at(-1)!.punchedAt) + 60_000);
+    await sync(...punches);
+  };
+  /** Files a correction at `time` and approves it. */
+  async function correct(time: string, clockIn: string, clockOut: string, replaceEntryIds: string[] = []) {
+    setNow(time);
+    const body = { staffId: ben.id, pin: PIN, date: at(clockIn).toISOString().slice(0, 10), clockIn: at(clockIn), clockOut: at(clockOut), reason: 'Forgot' };
+    const filed = await device('post', '/kiosk/corrections').send(body);
+    expect(filed.status).toBe(201);
+    expect((await asOwner('post', `/corrections/${filed.body.id}/approve`, { replaceEntryIds })).status).toBe(204);
+  }
+  beforeEach(publishBoth);
+
+  it.each([true, false])('1, 2: still holds the 5 PM punch (with an unanswered one at 1 PM: %s)', async (unanswered) => {
+    await hold(saved('in', '10 08:00'));
+    await sign();
+    if (unanswered) await hold(saved('unknown', '10 13:00'));
+    await correct('10 16:00', '10 14:00', '10 15:00');
+    expect(await punchAt('10 17:00')).toBe('PUNCH_HELD');
+    expect(await spans()).toEqual([[at('10 14:00'), at('10 15:00')]]);
+    expect((await held()).at(-1)).toEqual(['out', at('10 17:00'), 'NOT_SIGNED', 'open']);
+    expect(await punchAt('10 17:01')).toBe('in'); // 6: only that one
+  });
+
+  it.each(['in', 'out'])('2: the same for a saved "%s"', async (action) => {
+    await hold(saved('in', '10 08:00'));
+    await sign();
+    await correct('10 16:00', '10 14:00', '10 15:00');
+    await hold(saved(action, '10 17:00'));
+    expect((await held()).map((h) => h[2])).toEqual(['NOT_SIGNED', 'NOT_SIGNED']);
+  });
+
+  it.each([['10 23:59', 'PUNCH_HELD'], ['11 00:00', 'in'], ['11 08:00', 'in']])('3: ends at midnight (%s: %s)', async (time, result) => {
+    await hold(saved('in', '10 08:00'));
+    await sign();
+    await correct('10 16:00', '10 14:00', '10 15:00');
+    expect(await punchAt(time)).toBe(result);
+  });
+
+  it.each([['11 06:59', 'PUNCH_HELD'], ['11 07:00', 'in']])('3: ends an hour after an overnight shift (%s: %s)', async (time, result) => {
+    await prisma.shift.create({ data: { staffId: ben.id, start: at(OVERNIGHT.start), end: at(OVERNIGHT.end) } });
+    await hold(saved('in', '10 21:00'));
+    await sign();
+    await correct('11 04:00', '10 22:00', '11 01:00');
+    expect(await punchAt(time)).toBe(result);
+  });
+
+  it.each([false, true])('4: a real punch in between still ends it, also once corrected (without an id: %s)', async (corrected) => {
+    await hold(saved('in', '10 08:00'));
+    await sign();
+    await prisma.timeEntry.create({
+      data: {
+        id: 'real', userId: ben.id, clockIn: at('10 14:00'), clockInReceivedAt: at('10 14:00'),
+        clockOut: at('10 15:00'), clockOutReceivedAt: at('10 15:00'),
+      },
+    });
+    if (corrected) await correct('10 16:00', '10 14:00', '10 15:30', ['real']);
+    expect(await punchAt('10 17:00')).toBe('in');
+  });
+});
+
 describe('saved clock-ins (SIGN-5)', () => {
   it('are judged by the time of the punch, not of the sync', async () => {
     setNow('10 07:00');

@@ -35,3 +35,7 @@ export const overlapsRange = ({ from, to }: { from?: Date; to?: Date }) => ({
 
 /** Prisma filter: from is inclusive, to is exclusive. */
 export const inRange = (q: { from?: Date; to?: Date }) => ({ gte: q.from, lt: q.to });
+
+export const emailAddress = z.string().trim().toLowerCase().email();
+
+export const personName = z.string().trim().min(1).max(100);

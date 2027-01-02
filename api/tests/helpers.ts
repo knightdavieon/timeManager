@@ -3,12 +3,23 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/db';
 import { hashPassword } from '../src/auth';
+import { linkGuesses } from '../src/links';
 import { resetLoginLimits } from '../src/loginLimits';
+import { ownPasswordFailures } from '../src/ownPassword';
 
 export const app = createApp();
 
 export async function resetDb() {
   resetLoginLimits();
+  linkGuesses.clear();
+  ownPasswordFailures.clear();
+  await prisma.mainOwner.deleteMany();
+  await prisma.ownerInvitation.deleteMany();
+  await prisma.ownerEvent.deleteMany();
+  await prisma.unlock.deleteMany();
+  await prisma.employeeApplication.deleteMany();
+  await prisma.employeeLink.deleteMany();
+  await prisma.personalDetails.deleteMany();
   await prisma.documentSignature.deleteMany();
   await prisma.documentVersion.deleteMany();
   await prisma.employmentDetails.deleteMany();
@@ -48,6 +59,18 @@ export async function loginToken(email: string, password = 'password123') {
   const res = await request(app).post('/api/auth/login').send({ email, password });
   return res.body.token as string;
 }
+
+type Method = 'get' | 'post' | 'put' | 'delete';
+
+/** Sends a request, with a login if there is a token. */
+export const call = (method: Method, path: string, token?: string | null, body?: object) => {
+  const req = request(app)[method](`/api${path}`);
+  return (token ? req.set('Authorization', `Bearer ${token}`) : req).send(body);
+};
+
+/** The status, and the error code if there is one. */
+export const outcome = (res: { status: number; body: any }) =>
+  res.body?.error ? `${res.status} ${res.body.error.code}` : String(res.status);
 
 export function pngChunk(type: string, data: Buffer): Buffer {
   const [length, crc] = [Buffer.alloc(4), Buffer.alloc(4)];

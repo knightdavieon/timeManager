@@ -1,5 +1,6 @@
 import { sha256 } from './tokens';
 import { ApiError } from './errors';
+import { lockedUntil } from './limits';
 
 const PER_ADDRESS = { max: 5, windowMs: 15 * 60 * 1000 };
 const PER_EMAIL = { max: 20, windowMs: 60 * 60 * 1000 };
@@ -42,17 +43,40 @@ export async function oneLoginAtATime<T>(email: string, job: () => Promise<T>): 
 
 /** Throws while the email is blocked, for this address or for everyone. */
 export function checkLoginLimits(email: string, address: string) {
-  const key = sha256(email);
   const from = sha256(address);
-  const now = Date.now();
-  const failures = [...(accounts.get(key) ?? []), ...(unknownEmails.get(key) ?? [])];
-  const recent = (windowMs: number) => failures.filter((f) => f.at > now - windowMs);
-  if (
-    recent(PER_EMAIL.windowMs).length >= PER_EMAIL.max ||
-    recent(PER_ADDRESS.windowMs).filter((f) => f.address === from).length >= PER_ADDRESS.max
-  ) {
+  const failures = failuresOf(email);
+  const here = failures.filter((f) => f.address === from);
+  if (lockedUntil(failures.map((f) => f.at), PER_EMAIL) || lockedUntil(here.map((f) => f.at), PER_ADDRESS)) {
     throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Too many wrong passwords. Try again later');
   }
+}
+
+/** Oldest first. Both stores count: an account can be newer than the wrong passwords for its email. */
+function failuresOf(email: string): Failure[] {
+  const key = sha256(email);
+  return [...(accounts.get(key) ?? []), ...(unknownEmails.get(key) ?? [])].sort((a, b) => a.at - b.at);
+}
+
+export type LoginLock = { scope: 'one_place' | 'everywhere'; lockedUntil: Date; wrongTries: number };
+
+/** How this login is locked now, or null. With several places locked, until the last one ends. */
+export function loginLock(email: string): LoginLock | null {
+  const failures = failuresOf(email);
+  const wrongTries = failures.filter((f) => f.at > Date.now() - PER_EMAIL.windowMs).length;
+  const everywhere = lockedUntil(failures.map((f) => f.at), PER_EMAIL);
+  if (everywhere) return { scope: 'everywhere', lockedUntil: everywhere, wrongTries };
+  const places = [...new Set(failures.map((f) => f.address))]
+    .map((place) => lockedUntil(failures.filter((f) => f.address === place).map((f) => f.at), PER_ADDRESS))
+    .filter((until) => until !== null)
+    .map((until) => until.getTime());
+  return places.length ? { scope: 'one_place', lockedUntil: new Date(Math.max(...places)), wrongTries } : null;
+}
+
+/** Forgets the wrong passwords for this login, which lifts both kinds of lock. */
+export function clearLoginFailures(email: string) {
+  const key = sha256(email);
+  accounts.delete(key);
+  unknownEmails.delete(key);
 }
 
 export function recordLoginFailure(email: string, address: string, isAccount: boolean) {

@@ -1,5 +1,5 @@
 import type { KioskPunch, Prisma } from '@prisma/client';
-import { closingRule } from './autoClose';
+import { scheduledClosing } from './autoClose';
 import { prisma } from './db';
 import { DOCUMENT_TYPES, requiredVersion } from './documents';
 
@@ -57,16 +57,16 @@ async function lastIfHeldIn(
   });
   if (recorded) return null;
   // Punches sent without an id are only in the entries. Those of corrections have no received time.
-  const inEntries = await prisma.timeEntry.count({
-    where: {
-      userId: staffId,
-      OR: [
-        { clockIn: between, clockInReceivedAt: { not: null } },
-        { clockOut: between, clockOutReceivedAt: { not: null } },
-      ],
-    },
-  });
-  return inEntries === 0 ? held : null;
+  const punched = {
+    OR: [
+      { clockIn: between, clockInReceivedAt: { not: null } },
+      { clockOut: between, clockOutReceivedAt: { not: null } },
+    ],
+  };
+  if (await prisma.timeEntry.count({ where: { userId: staffId, ...punched } })) return null;
+  // They were still punches if a correction has replaced their entry since.
+  const replaced = await prisma.replacedEntry.count({ where: { request: { staffId }, ...punched } });
+  return replaced === 0 ? held : null;
 }
 
 /**
@@ -86,7 +86,9 @@ async function holdsUntil(punch: KioskPunch): Promise<Date | null> {
     if (limit && punchedAt < limit) return limit;
     if (await hasSignedAt(staffId, punchedAt)) return null;
   }
-  return (await closingRule({ userId: staffId, clockIn: punchedAt })).dueAt;
+  // Not cut short by a later entry: only a correction can have made one, as `lastIfHeldIn` has
+  // already ruled out real punches, and corrections do not count here.
+  return (await scheduledClosing({ userId: staffId, clockIn: punchedAt })).dueAt;
 }
 
 /**

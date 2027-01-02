@@ -11,7 +11,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts",
-    "reset-owner-password": "node dist/src/resetOwnerPassword.js"
+    "reset-owner-password": "node dist/src/resetOwnerPassword.js",
+    "show-main-owner": "node dist/src/showMainOwner.js",
+    "set-main-owner": "node dist/src/setMainOwner.js"
   },
   "type": "commonjs",
   "dependencies": {

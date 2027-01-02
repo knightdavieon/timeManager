@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client';
 import express, { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
@@ -16,7 +15,7 @@ import {
   signSchema,
   SIGNATURE_TOO_LARGE,
 } from '../documents';
-import { ApiError } from '../errors';
+import { ApiError, hideErrorDetails } from '../errors';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { assertStaff } from '../staff';
 
@@ -42,12 +41,10 @@ signRouter.post('/me/documents/:type/sign', requireAuth, requireRole('staff'), p
     await signDocument(req.user!.id, type, signSchema.parse(req.body));
     res.status(204).end();
   } catch (err) {
-    if (err instanceof ApiError || err instanceof z.ZodError) return next(err);
-    // Database errors can quote what was being saved, and this is someone's address and signature.
-    const code = err instanceof Prisma.PrismaClientKnownRequestError ? err.code : 'unknown';
-    next(new Error(`A signature could not be saved (${code})`));
+    next(err);
   }
 });
+signRouter.use(hideErrorDetails('A signature could not be saved')); // this is someone's address and signature
 
 export const documentsRouter = Router();
 
