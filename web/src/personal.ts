@@ -19,13 +19,15 @@ export const PERSONAL_FIELDS: PersonalField[] = [
   { key: 'emergencyPhone', label: 'Emergency contact phone', maxLength: 20, type: 'tel', autoComplete: 'off' },
 ];
 
-/** 7 to 20 digits, spaces, + or -, as in the contract. */
-export const isPhone = (text: string) => /^[\d +-]{7,20}$/.test(text) && /\d/.test(text);
+const MAX_PHONE = 20;
+
+/** The same rule as the server: at least 7 digits, only digits, spaces, + or -, at most 20 characters. */
+export const isPhone = (text: string) => text.length <= MAX_PHONE && /^[ +-]*([0-9][ +-]*){7,}$/.test(text);
 
 /** What is wrong with a filled-in value, or null. */
 export function personalProblem(key: PersonalKey, value: string): string | null {
   if (key === 'phone' || key === 'emergencyPhone') {
-    return isPhone(value) ? null : 'Use 7 to 20 digits. Spaces, + and - are fine.';
+    return isPhone(value) ? null : `Use at least 7 digits. Only digits, spaces, + and - are allowed, at most ${MAX_PHONE} characters.`;
   }
   const max = key === 'address' ? MAX_ADDRESS : MAX_NAME;
   return value.length > max ? `Use at most ${max} characters.` : null;
