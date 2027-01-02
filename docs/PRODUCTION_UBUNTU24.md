@@ -547,6 +547,23 @@ It asks for the owner's email and the new password. The restart is needed to lif
 many wrong passwords. Owners who still know their password change it
 in the app under **Change password**.
 
+## 10c. Changing the main owner
+
+Use this only if the main owner leaves or can no longer use the account (v1.5 and later). The new main
+owner must already have an active owner account. **Whoever controls the server can use these
+commands**, so keep server access to people you trust.
+
+```bash
+sudo -iu timemanager
+cd ~/app/api
+npm run show-main-owner
+npm run set-main-owner
+exit
+```
+
+Type the new main owner's email, then `yes`. It works at once, without a restart. The previous main
+owner becomes a co-owner, whom the new one can remove. It is not recorded in the app's owner history.
+
 ## 11. Telegram alerts (optional)
 
 Create a new bot with **@BotFather**, and have each owner send it a message. Add
