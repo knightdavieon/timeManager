@@ -47,8 +47,8 @@ describe('login and role routing', () => {
       ['Time', 'Timesheet', 'Punch issues', 'Requests'],
       ['Schedule', 'Shifts', 'Bulk'],
       ['Pay', 'Payroll', 'Pay settings'],
-      ['Team', 'Staff', 'Documents'],
-      ['Settings', 'Devices', 'Logo', 'Change password'],
+      ['Team', 'Staff', 'New employees', 'Documents', 'Owners'],
+      ['Settings', 'Devices', 'Locks', 'Logo', 'Change password'],
     ]);
     expect(menu).toHaveAttribute('aria-expanded', 'false');
     await user.click(menu);
@@ -65,7 +65,7 @@ describe('login and role routing', () => {
     expect(screen.queryByRole('link', { name: 'Timesheet' })).not.toBeInTheDocument();
   });
 
-  it.each(['dashboard', 'shifts', 'timesheet', 'timesheet/print', 'staff', 'documents', 'documents/signed/u-staff/sig-1', 'devices', 'password'])('staff cannot open /owner/%s', async (page) => {
+  it.each(['dashboard', 'shifts', 'timesheet', 'timesheet/print', 'staff', 'documents', 'documents/signed/u-staff/sig-1', 'devices', 'locks', 'owners', 'new-employees', 'password'])('staff cannot open /owner/%s', async (page) => {
     tokenStore.set('mock-token-u-staff');
     renderAt(`/owner/${page}`);
     expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeInTheDocument();
