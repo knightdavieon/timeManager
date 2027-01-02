@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 const dir = path.join(__dirname, '..', 'prisma', 'migrations');
 const OFFLINE = '20261225000000_offline_kiosk';
@@ -196,4 +196,69 @@ it('the documents migration only adds its tables and changes no record', () => {
   } finally {
     db.close();
   }
+});
+
+describe('the owners and hiring migration (SAFE-2)', () => {
+  const NAME = '20270102000000_owners_and_hiring';
+  const sql = readFileSync(path.join(dir, NAME, 'migration.sql'), 'utf8');
+  const added = [
+    'main_owner', 'owner_invitations', 'owner_events', 'unlocks', 'employee_links', 'employee_applications', 'personal_details',
+  ];
+  function onOldDatabase(job: (db: DatabaseSync) => void) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      const older = readdirSync(dir).filter((n) => /^\d/.test(n) && n < NAME).sort();
+      older.forEach((n) => db.exec(readFileSync(path.join(dir, n, 'migration.sql'), 'utf8')));
+      job(db);
+    } finally {
+      db.close();
+    }
+  }
+  const owner = (id: string, createdAt: string, role = 'owner', active = 1) =>
+    `INSERT INTO users (id, name, email, passwordHash, pinHash, role, active, createdAt, updatedAt)
+     VALUES ('${id}', '${id}', '${id}@t.com', 'hash-${id}', 'pin-${id}', '${role}', ${active}, ${createdAt}, 1);`;
+
+  it('only adds tables, keeps every record and names the oldest owner', () => {
+    onOldDatabase((db) => {
+      db.exec(`
+        ${owner('staff', '1000', 'staff')} ${owner('second', '3000')} ${owner('first', '2000', 'owner', 0)}
+        INSERT INTO time_entries (id, userId, clockIn) VALUES ('e1', 'staff', 3000);
+        INSERT INTO daily_rates (staffId, dailyRate, effectiveFrom) VALUES ('staff', 65000, '2026-12-01');
+      `);
+      const objects = () =>
+        (db.prepare("SELECT name, tbl_name, sql FROM sqlite_master WHERE name <> 'sqlite_sequence' ORDER BY name").all() as
+          { name: string; tbl_name: string; sql: string }[]).filter((o) => !added.includes(o.tbl_name));
+      const before = objects();
+      const tables = before.filter((o) => o.sql?.startsWith('CREATE TABLE')).map((o) => o.name);
+      expect(tables).toHaveLength(21);
+      expect(before.map((o) => o.name)).toContain('time_entries_one_open_per_user');
+      const rows = () => tables.map((t) => db.prepare(`SELECT * FROM "${t}"`).all());
+      const rowsBefore = rows();
+      db.exec(sql);
+      expect(objects()).toEqual(before);
+      expect(rows()).toEqual(rowsBefore);
+      expect(db.prepare('SELECT * FROM main_owner').all()).toEqual([{ id: 'main', userId: 'first' }]);
+      for (const t of added.slice(1)) expect(db.prepare(`SELECT * FROM ${t}`).all()).toEqual([]);
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(sql).not.toMatch(/^\s*(DROP|ALTER|DELETE|UPDATE)/im);
+    });
+  });
+
+  it.each([
+    ['dates kept as text', ["'2026-12-02 00:00:00'", "'2026-12-01T00:00:00.000Z'"], 'b'],
+    ['a mix of both', [String(Date.parse('2026-12-02')), "'2026-12-01 00:00:00'"], 'b'],
+    ['the same moment: the one saved first', ['5', '5'], 'a'],
+  ])('reads %s', (_name, [a, b], expected) => {
+    onOldDatabase((db) => {
+      db.exec(owner('a', a) + owner('b', b) + sql);
+      expect(db.prepare('SELECT userId FROM main_owner').all()).toEqual([{ userId: expected }]);
+    });
+  });
+
+  it('also works without any owner', () => {
+    onOldDatabase((db) => {
+      db.exec(sql);
+      expect(db.prepare('SELECT * FROM main_owner').all()).toEqual([]);
+    });
+  });
 });

@@ -6,13 +6,10 @@ import { runExclusive } from './queue';
 const OVERNIGHT_GRACE_MS = 60 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
-/**
- * When an open entry is due to be closed, and the clock-out time it then gets. Never later than
- * the start of the person's next entry, so that entries cannot overlap.
- */
-export async function closingRule(
-  entry: Pick<TimeEntry, 'userId' | 'clockIn'>,
-): Promise<{ dueAt: Date; clockOut: Date }> {
+type OpenEntry = Pick<TimeEntry, 'userId' | 'clockIn'>;
+
+/** When work begun at this clock-in is due to be closed by the schedule alone, whatever came after it. */
+export async function scheduledClosing(entry: OpenEntry): Promise<{ dueAt: Date; clockOut: Date }> {
   const midnight = nextManilaMidnight(entry.clockIn);
   // An overnight shift this entry can belong to: not over at clock-in, and started before the
   // entry's first midnight. Earliest first, so a late arrival gets the shift already under way.
@@ -21,9 +18,17 @@ export async function closingRule(
     orderBy: [{ start: 'asc' }, { end: 'desc' }],
   });
   const overnight = shifts.find((s) => crossesManilaMidnight(s.start, s.end));
-  const rule = overnight
+  return overnight
     ? { dueAt: new Date(overnight.end.getTime() + OVERNIGHT_GRACE_MS), clockOut: overnight.end }
     : { dueAt: midnight, clockOut: midnight };
+}
+
+/**
+ * When an open entry is due to be closed, and the clock-out time it then gets. Never later than
+ * the start of the person's next entry, so that entries cannot overlap.
+ */
+export async function closingRule(entry: OpenEntry): Promise<{ dueAt: Date; clockOut: Date }> {
+  const rule = await scheduledClosing(entry);
   const next = await prisma.timeEntry.findFirst({
     where: { userId: entry.userId, clockIn: { gt: entry.clockIn } },
     orderBy: { clockIn: 'asc' },

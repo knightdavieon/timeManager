@@ -18,6 +18,20 @@ export function logText(err: unknown): string {
   return err instanceof Error ? err.message : 'unknown';
 }
 
+/**
+ * For routers that handle personal data, passwords or link secrets: put it last in them. Database
+ * errors can quote what was being saved, so of those only `what` failed and the code get through to the log.
+ */
+export const hideErrorDetails = (what: string): ErrorRequestHandler => (err, _req, _res, next) => {
+  // The body parser's errors have a type; errorHandler answers those, and does not log what was sent.
+  if (err instanceof ApiError || err instanceof ZodError || typeof err?.type === 'string') return next(err);
+  const code = err instanceof Prisma.PrismaClientKnownRequestError ? err.code : 'unknown';
+  next(new Error(`${what} (${code})`));
+};
+
+export const isUniqueViolation = (err: unknown) =>
+  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
 // Never echo request bodies here: they may contain passwords or PINs.
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ApiError) {
