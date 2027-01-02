@@ -178,6 +178,11 @@ describe('the form (HIRE-2)', () => {
       expect([outcome(res), res.body.error.message]).toEqual(['400 VALIDATION_ERROR', expect.stringContaining(field)]);
       expect(res.text).not.toContain(value);
     }
+    for (const field of ['phone', 'emergencyPhone']) {
+      for (const value of ['-------', '+63 917 1', '1-2-3-4-5-6', '1'.repeat(21), '0917123x', '0917\n1234']) {
+        expect(outcome(await join(link, { [field]: value })), value).toBe('400 VALIDATION_ERROR');
+      }
+    }
     expect((await join(link, { name: 'x'.repeat(100), address: 'a'.repeat(300), phone: '0917123', emergencyPhone: '1'.repeat(20) })).status).toBe(201);
   });
 
@@ -306,7 +311,7 @@ describe('personal details (DATA-1)', () => {
     for (const id of [ana.id, ben.id]) expect(outcome(await call('get', `/staff/${id}/personal`, anaToken))).toBe('403 FORBIDDEN');
     expect(outcome(await save(PERSONAL, anaToken))).toBe('403 FORBIDDEN');
     expect(outcome(await call('get', '/me/personal'))).toBe('401 UNAUTHORIZED');
-    for (const body of [{}, { phone: '0917 123 4567' }, { ...PERSONAL, phone: '123' }, { ...PERSONAL, address: '' }]) {
+    for (const body of [{}, { phone: '0917 123 4567' }, { ...PERSONAL, phone: '123' }, { ...PERSONAL, emergencyPhone: '-------' }, { ...PERSONAL, address: '' }]) {
       expect(outcome(await save(body))).toBe('400 VALIDATION_ERROR');
     }
     for (const id of ['nope', liza.id]) expect(outcome(await call('get', `/staff/${id}/personal`, owner))).toBe('404 NOT_FOUND');

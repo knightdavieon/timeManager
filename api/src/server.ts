@@ -2,9 +2,11 @@ import { env } from './env';
 import { createApp } from './app';
 import { startAutoClose } from './autoClose';
 import { startClockOutAlerts } from './clockOutAlerts';
+import { overwriteErasedData } from './db';
 import { getPinKey } from './pinKey';
 
 async function main() {
+  await overwriteErasedData(); // first: everything after this may save something
   await getPinKey(); // made on the first start, so that no tablet has to wait for it
   await startAutoClose();
   createApp().listen(env.port, env.host, () => {

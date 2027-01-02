@@ -224,6 +224,10 @@ Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>` and co
   reset the count. Logins for one email are handled one at a time, so parallel ones count too.
 - The counts are in memory, so a restart clears them. They are dropped after an hour, and at most
   10,000 emails without an account are kept (the oldest go first; real accounts are never pushed out).
+- Erased data (`PRAGMA secure_delete`) is overwritten, so a rejected applicant's details are not left in
+  unused space of the database file or of new backups. SQLite keeps this setting per connection, so the
+  API uses one connection that stays open (`src/db.ts`), whatever `DATABASE_URL` says. Older backups
+  are not changed.
 - The visitor's address is the one Caddy forwards in `X-Forwarded-For`. That header is only used on
   connections from this machine; for others the address of the connection itself counts.
 - Punches, sync, approvals, automatic closing and deactivation are handled one at a time inside the process, so

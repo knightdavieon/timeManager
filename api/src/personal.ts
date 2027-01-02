@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { prisma } from './db';
 import { personName } from './validation';
 
-const phone = z.string().trim().regex(/^[0-9 +-]{7,20}$/, 'must be 7 to 20 digits, spaces, + or -');
+const phone = z
+  .string()
+  .trim()
+  .max(20)
+  .regex(/^[ +-]*([0-9][ +-]*){7,}$/, 'must have at least 7 digits, and only digits, spaces, + or -');
 
 /** What the form of a new employee must have. */
 export const personalFields = {
